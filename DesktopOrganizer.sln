@@ -1,0 +1,57 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{3012078C-81A9-43EA-883E-184158F19957}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DesktopOrganizer.Shared", "src\DesktopOrganizer.Shared\DesktopOrganizer.Shared.csproj", "{20FB5931-84BC-4D86-8950-436E349CB3A3}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DesktopOrganizer.Core", "src\DesktopOrganizer.Core\DesktopOrganizer.Core.csproj", "{FAE87220-D257-44E5-A322-85DA99BBC33C}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DesktopOrganizer.Dashboard", "src\DesktopOrganizer.Dashboard\DesktopOrganizer.Dashboard.csproj", "{C3D44CF4-FD13-4366-86E6-A4C8D8E7240E}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{423E3384-F35B-403F-9B48-F10ACA3032F9}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DesktopOrganizer.Shared.Tests", "tests\DesktopOrganizer.Shared.Tests\DesktopOrganizer.Shared.Tests.csproj", "{3C6035DF-79FE-44DD-B5F1-6B328B371B2E}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DesktopOrganizer.Core.Tests", "tests\DesktopOrganizer.Core.Tests\DesktopOrganizer.Core.Tests.csproj", "{12316E9F-65B0-4358-BB97-6A168ECAADB2}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{20FB5931-84BC-4D86-8950-436E349CB3A3}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{20FB5931-84BC-4D86-8950-436E349CB3A3}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{20FB5931-84BC-4D86-8950-436E349CB3A3}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{20FB5931-84BC-4D86-8950-436E349CB3A3}.Release|Any CPU.Build.0 = Release|Any CPU
+		{FAE87220-D257-44E5-A322-85DA99BBC33C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{FAE87220-D257-44E5-A322-85DA99BBC33C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{FAE87220-D257-44E5-A322-85DA99BBC33C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{FAE87220-D257-44E5-A322-85DA99BBC33C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C3D44CF4-FD13-4366-86E6-A4C8D8E7240E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C3D44CF4-FD13-4366-86E6-A4C8D8E7240E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C3D44CF4-FD13-4366-86E6-A4C8D8E7240E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C3D44CF4-FD13-4366-86E6-A4C8D8E7240E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{3C6035DF-79FE-44DD-B5F1-6B328B371B2E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{3C6035DF-79FE-44DD-B5F1-6B328B371B2E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{3C6035DF-79FE-44DD-B5F1-6B328B371B2E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{3C6035DF-79FE-44DD-B5F1-6B328B371B2E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{12316E9F-65B0-4358-BB97-6A168ECAADB2}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{12316E9F-65B0-4358-BB97-6A168ECAADB2}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{12316E9F-65B0-4358-BB97-6A168ECAADB2}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{12316E9F-65B0-4358-BB97-6A168ECAADB2}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{20FB5931-84BC-4D86-8950-436E349CB3A3} = {3012078C-81A9-43EA-883E-184158F19957}
+		{FAE87220-D257-44E5-A322-85DA99BBC33C} = {3012078C-81A9-43EA-883E-184158F19957}
+		{C3D44CF4-FD13-4366-86E6-A4C8D8E7240E} = {3012078C-81A9-43EA-883E-184158F19957}
+		{3C6035DF-79FE-44DD-B5F1-6B328B371B2E} = {423E3384-F35B-403F-9B48-F10ACA3032F9}
+		{12316E9F-65B0-4358-BB97-6A168ECAADB2} = {423E3384-F35B-403F-9B48-F10ACA3032F9}
+	EndGlobalSection
+EndGlobal
