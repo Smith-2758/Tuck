@@ -3,7 +3,7 @@ using System.Windows.Forms;
 
 namespace DesktopOrganizer.Core.Overlay;
 
-public sealed class OverlayProbeForm : Form
+public sealed class OverlayProbeForm : Form, IOverlayWindow
 {
     private const int WmNcHitTest = 0x0084;
     private const int HtClient = 1;
@@ -15,6 +15,8 @@ public sealed class OverlayProbeForm : Form
     private readonly System.Windows.Forms.Timer _closeTimer;
 
     public event Action<int>? ChildInvoked;
+
+    public new event EventHandler? Closed;
 
     public OverlayProbeForm(Point anchorCenter, OverlayDirection direction = OverlayDirection.Right)
         : this(anchorCenter, OverlaySceneFactory.Create(new Rectangle(0, 0, 64, 64), 3, 24, 16, direction), new OverlayGuideRenderer(), new OverlayHitZonePolicy())
@@ -124,5 +126,11 @@ public sealed class OverlayProbeForm : Form
         Height = _scene.CanvasSize.Height;
         Location = new Point(anchorCenter.X - _scene.AnchorBounds.Left, anchorCenter.Y - _scene.AnchorBounds.Top);
         Invalidate();
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        base.OnFormClosed(e);
+        Closed?.Invoke(this, EventArgs.Empty);
     }
 }

@@ -27,7 +27,7 @@ public sealed class ShortcutRepairServiceTests : IDisposable
         var store = new ConfigStore(_configPath);
         await store.SaveAsync(currentConfig, CancellationToken.None);
 
-        var service = new ShortcutRepairService();
+        var service = new ShortcutRepairService(new FakeShortcutFileWriter());
         var change = new DesktopShortcutWatchEvent(anchorPath, DesktopShortcutChangeType.Deleted, DateTimeOffset.Parse("2026-04-03T16:00:00+00:00"));
 
         var result = await service.HandleShortcutChangeAsync(
@@ -42,9 +42,11 @@ public sealed class ShortcutRepairServiceTests : IDisposable
 
         Assert.True(result.Persisted);
         Assert.Equal(AnchorPromotionAction.Promoted, result.PromotionResult.Action);
+        Assert.Equal("OfficeAnchor.lnk", result.UpdatedConfig.Groups[0].DesktopBinding.LastKnownAnchorShortcutName);
         Assert.Equal("excel.exe", result.UpdatedConfig.Groups[0].DesktopBinding.LastKnownAnchorTargetPath);
         Assert.Equal("excel.exe", persistedGroup.DesktopBinding.LastKnownAnchorTargetPath);
         Assert.Equal(DateTimeOffset.Parse("2026-04-03T16:00:00+00:00"), persistedGroup.RuntimeState.LastSelfHealAt);
+        Assert.True(File.Exists(anchorPath));
     }
 
     [Fact]
@@ -55,7 +57,7 @@ public sealed class ShortcutRepairServiceTests : IDisposable
         var store = new ConfigStore(_configPath);
         await store.SaveAsync(currentConfig, CancellationToken.None);
 
-        var service = new ShortcutRepairService();
+        var service = new ShortcutRepairService(new FakeShortcutFileWriter());
         var change = new DesktopShortcutWatchEvent(Path.Combine(_desktopDirectory, "OtherShortcut.lnk"), DesktopShortcutChangeType.Deleted, DateTimeOffset.Parse("2026-04-03T16:05:00+00:00"));
 
         var result = await service.HandleShortcutChangeAsync(
@@ -81,7 +83,7 @@ public sealed class ShortcutRepairServiceTests : IDisposable
         var store = new ConfigStore(_configPath);
         await store.SaveAsync(currentConfig, CancellationToken.None);
 
-        var service = new ShortcutRepairService();
+        var service = new ShortcutRepairService(new FakeShortcutFileWriter());
         var change = new DesktopShortcutWatchEvent(anchorPath, DesktopShortcutChangeType.Deleted, DateTimeOffset.Parse("2026-04-03T16:10:00+00:00"));
 
         var result = await service.HandleShortcutChangeAsync(
@@ -124,5 +126,14 @@ public sealed class ShortcutRepairServiceTests : IDisposable
                     ],
                     new RuntimeState(GroupHealthStatus.Healthy, null, null, null, null, null, false, null))
             ]);
+    }
+
+    private sealed class FakeShortcutFileWriter : IShortcutFileWriter
+    {
+        public Task CreateOrUpdateAsync(string shortcutPath, ItemConfig item, CancellationToken cancellationToken)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(shortcutPath) ?? ".");
+            return File.WriteAllTextAsync(shortcutPath, item.TargetPath, cancellationToken);
+        }
     }
 }

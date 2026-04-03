@@ -6,6 +6,18 @@ namespace DesktopOrganizer.Core.Shortcuts;
 
 public sealed class ShortcutRepairService
 {
+    private readonly IShortcutFileWriter _shortcutFileWriter;
+
+    public ShortcutRepairService()
+        : this(new WindowsShortcutFileWriter())
+    {
+    }
+
+    public ShortcutRepairService(IShortcutFileWriter shortcutFileWriter)
+    {
+        _shortcutFileWriter = shortcutFileWriter;
+    }
+
     public async Task<ShortcutRepairOutcome> HandleShortcutChangeAsync(
         string configPath,
         AppConfig currentConfig,
@@ -41,6 +53,8 @@ public sealed class ShortcutRepairService
             Groups = updatedGroups,
         };
 
+        await RepairPhysicalShortcutAsync(promotionResult.UpdatedGroup.DesktopBinding.ManagedAnchorShortcutPath, promotionResult.ReplacementItem, cancellationToken);
+
         var store = new ConfigStore(configPath);
         await store.SaveAsync(updatedConfig, cancellationToken);
 
@@ -60,6 +74,17 @@ public sealed class ShortcutRepairService
             null);
 
         return new ShortcutRepairOutcome(currentConfig, promotionResult, false);
+    }
+
+    private Task RepairPhysicalShortcutAsync(string? managedAnchorShortcutPath, ItemConfig? replacementItem, CancellationToken cancellationToken)
+    {
+        if (replacementItem is null || string.IsNullOrWhiteSpace(managedAnchorShortcutPath))
+        {
+            return Task.CompletedTask;
+        }
+
+        var expandedPath = Path.GetFullPath(Environment.ExpandEnvironmentVariables(managedAnchorShortcutPath));
+        return _shortcutFileWriter.CreateOrUpdateAsync(expandedPath, replacementItem, cancellationToken);
     }
 
     private static bool PathsEqual(string? left, string? right)

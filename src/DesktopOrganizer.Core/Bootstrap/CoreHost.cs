@@ -24,7 +24,7 @@ public sealed class CoreHost : IDisposable
     private readonly ConcurrentQueue<WheelEvent> _pendingWheelEvents = new();
     private MouseWheelHook? _mouseWheelHook;
     private DesktopShortcutWatcher? _desktopShortcutWatcher;
-    private OverlayProbeForm? _overlayProbeForm;
+    private IOverlayController? _overlayController;
     private string? _activeConfigPath;
     private AppConfig? _activeConfig;
     private ConfiguredGroupRuntime? _configuredRuntime;
@@ -52,6 +52,7 @@ public sealed class CoreHost : IDisposable
     public void Dispose()
     {
         DisposeDesktopShortcutWatcher();
+        _overlayController?.Dispose();
         _mouseWheelHook?.Dispose();
     }
 
@@ -145,22 +146,31 @@ public sealed class CoreHost : IDisposable
         }
 
         using var context = new ApplicationContext();
-        using var form = new OverlayProbeForm(new System.Drawing.Point(point.X, point.Y), ResolveOverlayDirection());
-
-        form.FormClosed += (_, _) => Application.ExitThread();
+        var controller = EnsureOverlayController();
+        EventHandler closeHandler = (_, _) => Application.ExitThread();
+        controller.Closed += closeHandler;
 
         _writer.WriteLine($"overlay-probe showing at x={point.X} y={point.Y}");
-        form.Show();
+        controller.Show(new System.Drawing.Point(point.X, point.Y), ResolveOverlayDirection());
         Application.DoEvents();
 
         var previewPath = Environment.GetEnvironmentVariable("DESKTOP_ORGANIZER_OVERLAY_CAPTURE_PATH");
         if (!string.IsNullOrWhiteSpace(previewPath))
         {
-            form.SavePreview(previewPath);
+            controller.SavePreview(previewPath);
             _writer.WriteLine($"overlay-probe preview={previewPath}");
         }
 
-        Application.Run(context);
+        try
+        {
+            Application.Run(context);
+        }
+        finally
+        {
+            controller.Closed -= closeHandler;
+            controller.Hide();
+        }
+
         _writer.WriteLine("overlay-probe completed");
         return 0;
     }
@@ -246,11 +256,6 @@ public sealed class CoreHost : IDisposable
 
     private void ShowOverlayProbe(System.Drawing.Point anchorPoint)
     {
-        if (_overlayProbeForm is not null)
-        {
-            return;
-        }
-
         var configuredDirection = _configuredRuntime?.Session.ExpandDirection switch
         {
             ExpandDirection.Left => OverlayDirection.Left,
@@ -258,26 +263,22 @@ public sealed class CoreHost : IDisposable
             _ => ResolveOverlayDirection(),
         };
 
-        _overlayProbeForm = new OverlayProbeForm(anchorPoint, configuredDirection);
+        var controller = EnsureOverlayController();
         _writer.WriteLine($"m0-demo overlay-show x={anchorPoint.X} y={anchorPoint.Y}");
-        _overlayProbeForm.ChildInvoked += HandleOverlayChildInvoked;
-        _overlayProbeForm.FormClosed += (_, _) =>
+
+        if (controller.IsVisible)
         {
-            _writer.WriteLine("m0-demo overlay-closed");
-            if (_configuredRuntime is not null)
-            {
-                _configuredRuntime.Session.VisualState = GroupVisualState.Idle;
-            }
-            _overlayProbeForm = null;
-        };
+            controller.Update(anchorPoint, configuredDirection);
+            return;
+        }
+
+        controller.Show(anchorPoint, configuredDirection);
 
         var previewPath = Environment.GetEnvironmentVariable("DESKTOP_ORGANIZER_OVERLAY_CAPTURE_PATH");
         if (!string.IsNullOrWhiteSpace(previewPath))
         {
-            _overlayProbeForm.Load += (_, _) => _overlayProbeForm.SavePreview(previewPath);
+            controller.SavePreview(previewPath);
         }
-
-        _overlayProbeForm.Show();
     }
 
     private void HandleOverlayChildInvoked(int childIndex)
@@ -299,7 +300,7 @@ public sealed class CoreHost : IDisposable
 
         _groupStateEngine.HandleLaunch(_configuredRuntime.Session, collapseAfterLaunch: true);
         _writer.WriteLine($"m0-demo child-launch target={target.TargetPath}");
-        _overlayProbeForm?.Close();
+        _overlayController?.Hide();
     }
 
     private void EnsureConfiguredStateLoaded()
@@ -391,6 +392,28 @@ public sealed class CoreHost : IDisposable
         catch (ConfigStoreException ex)
         {
             _writer.WriteLine($"shortcut-repair failed message={ex.Message}");
+        }
+    }
+
+    private IOverlayController EnsureOverlayController()
+    {
+        if (_overlayController is not null)
+        {
+            return _overlayController;
+        }
+
+        _overlayController = new OverlayWindowController();
+        _overlayController.ChildInvoked += HandleOverlayChildInvoked;
+        _overlayController.Closed += HandleOverlayClosed;
+        return _overlayController;
+    }
+
+    private void HandleOverlayClosed(object? sender, EventArgs e)
+    {
+        _writer.WriteLine("m0-demo overlay-closed");
+        if (_configuredRuntime is not null)
+        {
+            _configuredRuntime.Session.VisualState = GroupVisualState.Idle;
         }
     }
 

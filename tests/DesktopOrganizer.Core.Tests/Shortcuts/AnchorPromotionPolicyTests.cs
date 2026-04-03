@@ -24,7 +24,7 @@ public sealed class AnchorPromotionPolicyTests
         Assert.Equal(AnchorPromotionAction.Promoted, result.Action);
         Assert.NotNull(result.ReplacementItem);
         Assert.Equal("item-excel", result.ReplacementItem!.Id);
-        Assert.Equal("Excel.lnk", result.UpdatedGroup.DesktopBinding.LastKnownAnchorShortcutName);
+        Assert.Equal("OfficeAnchor.lnk", result.UpdatedGroup.DesktopBinding.LastKnownAnchorShortcutName);
         Assert.Equal("excel.exe", result.UpdatedGroup.DesktopBinding.LastKnownAnchorTargetPath);
         Assert.Equal(DateTimeOffset.Parse("2026-04-03T15:00:00+00:00"), result.UpdatedGroup.RuntimeState.LastAnchorValidationAt);
         Assert.Equal(DateTimeOffset.Parse("2026-04-03T15:00:00+00:00"), result.UpdatedGroup.RuntimeState.LastSelfHealAt);

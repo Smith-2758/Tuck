@@ -62,7 +62,9 @@ public static class AnchorPromotionPolicy
         {
             DesktopBinding = validatedGroup.DesktopBinding with
             {
-                LastKnownAnchorShortcutName = replacementItem.ShortcutPath is null ? null : Path.GetFileName(replacementItem.ShortcutPath),
+                LastKnownAnchorShortcutName = validatedGroup.DesktopBinding.ManagedAnchorShortcutPath is null
+                    ? validatedGroup.DesktopBinding.LastKnownAnchorShortcutName
+                    : Path.GetFileName(Environment.ExpandEnvironmentVariables(validatedGroup.DesktopBinding.ManagedAnchorShortcutPath)),
                 LastKnownAnchorTargetPath = replacementItem.TargetPath,
             },
             RuntimeState = validatedGroup.RuntimeState with
