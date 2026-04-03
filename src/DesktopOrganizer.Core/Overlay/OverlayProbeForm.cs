@@ -15,7 +15,7 @@ public sealed class OverlayProbeForm : Form
 
     public event Action<int>? ChildInvoked;
 
-    public OverlayProbeForm(Point anchorCenter)
+    public OverlayProbeForm(Point anchorCenter, OverlayDirection direction = OverlayDirection.Right)
     {
         BackColor = Color.Magenta;
         TransparencyKey = Color.Magenta;
@@ -29,12 +29,7 @@ public sealed class OverlayProbeForm : Form
         Location = new Point(Math.Max(0, anchorCenter.X - 40), Math.Max(0, anchorCenter.Y - 40));
 
         _anchorBounds = new Rectangle(0, 0, 64, 64);
-        _childBounds =
-        [
-            new Rectangle(88, 0, 64, 64),
-            new Rectangle(176, 0, 64, 64),
-            new Rectangle(264, 0, 64, 64),
-        ];
+        _childBounds = OverlayLayoutCalculator.Calculate(_anchorBounds, 3, 24, direction);
 
         _closeTimer = new System.Windows.Forms.Timer { Interval = 1500 };
         _closeTimer.Tick += (_, _) => Close();

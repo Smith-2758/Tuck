@@ -135,7 +135,7 @@ public sealed class CoreHost : IDisposable
         }
 
         using var context = new ApplicationContext();
-        using var form = new OverlayProbeForm(new System.Drawing.Point(point.X, point.Y));
+        using var form = new OverlayProbeForm(new System.Drawing.Point(point.X, point.Y), ResolveOverlayDirection());
 
         form.FormClosed += (_, _) => Application.ExitThread();
 
@@ -213,7 +213,7 @@ public sealed class CoreHost : IDisposable
             return;
         }
 
-        _overlayProbeForm = new OverlayProbeForm(anchorPoint);
+        _overlayProbeForm = new OverlayProbeForm(anchorPoint, ResolveOverlayDirection());
         _writer.WriteLine($"m0-demo overlay-show x={anchorPoint.X} y={anchorPoint.Y}");
         _overlayProbeForm.ChildInvoked += HandleOverlayChildInvoked;
         _overlayProbeForm.FormClosed += (_, _) =>
@@ -252,6 +252,17 @@ public sealed class CoreHost : IDisposable
     }
 
     private sealed record DemoLaunchTarget(string FileName, string Arguments);
+
+    private static OverlayDirection ResolveOverlayDirection()
+    {
+        var rawDirection = Environment.GetEnvironmentVariable("DESKTOP_ORGANIZER_OVERLAY_DIRECTION");
+        return rawDirection?.Trim().ToLowerInvariant() switch
+        {
+            "left" => OverlayDirection.Left,
+            "center" => OverlayDirection.Center,
+            _ => OverlayDirection.Right,
+        };
+    }
 
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
     private struct CursorPoint

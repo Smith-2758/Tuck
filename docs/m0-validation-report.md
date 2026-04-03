@@ -108,7 +108,13 @@ The following items are still open before M0 can be considered fully closed:
 1. Explorer restart recovery needs explicit validation.
 2. DPI and multi-monitor behavior need a baseline pass.
 3. Overlay proof currently uses self-captured preview; desktop compositing visibility still needs stronger external validation.
-4. Left / right / center directional expansion is not implemented yet; the current M0 overlay is a fixed rightward probe.
+4. Directional layout logic now exists and is test-covered, but left / center still need live probe verification through `DESKTOP_ORGANIZER_OVERLAY_DIRECTION`.
+
+## Supporting Test Evidence
+
+- `dotnet test tests/DesktopOrganizer.Core.Tests/DesktopOrganizer.Core.Tests.csproj` => 16 passing tests
+- `OverlayLayoutCalculatorTests` => 3 passing tests covering `Left`, `Right`, and `Center`
+- `OverlayHitTesterTests` => 2 passing tests covering child click resolution
 
 ## Current Recommendation
 
