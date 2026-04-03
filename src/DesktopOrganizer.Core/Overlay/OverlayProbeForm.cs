@@ -8,9 +8,8 @@ public sealed class OverlayProbeForm : Form
     private const int WmNcHitTest = 0x0084;
     private const int HtClient = 1;
     private const int HtTransparent = -1;
+    private readonly OverlayScene _scene;
 
-    private readonly Rectangle _anchorBounds;
-    private readonly IReadOnlyList<Rectangle> _childBounds;
     private readonly System.Windows.Forms.Timer _closeTimer;
 
     public event Action<int>? ChildInvoked;
@@ -24,12 +23,14 @@ public sealed class OverlayProbeForm : Form
         StartPosition = FormStartPosition.Manual;
         TopMost = true;
         DoubleBuffered = true;
-        Width = 360;
-        Height = 140;
-        Location = new Point(Math.Max(0, anchorCenter.X - 40), Math.Max(0, anchorCenter.Y - 40));
 
-        _anchorBounds = new Rectangle(0, 0, 64, 64);
-        _childBounds = OverlayLayoutCalculator.Calculate(_anchorBounds, 3, 24, direction);
+        var anchorBounds = new Rectangle(0, 0, 64, 64);
+        var childBounds = OverlayLayoutCalculator.Calculate(anchorBounds, 3, 24, direction);
+        _scene = OverlaySceneLayout.Normalize(anchorBounds, childBounds, 16);
+
+        Width = _scene.CanvasSize.Width;
+        Height = _scene.CanvasSize.Height;
+        Location = new Point(anchorCenter.X - _scene.AnchorBounds.Left, anchorCenter.Y - _scene.AnchorBounds.Top);
 
         _closeTimer = new System.Windows.Forms.Timer { Interval = 1500 };
         _closeTimer.Tick += (_, _) => Close();
@@ -72,11 +73,11 @@ public sealed class OverlayProbeForm : Form
         using var guidePen = new Pen(Color.FromArgb(180, 255, 255, 255), 1);
 
         e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        e.Graphics.DrawRectangle(anchorPen, _anchorBounds);
+        e.Graphics.DrawRectangle(anchorPen, _scene.AnchorBounds);
 
-        foreach (var child in _childBounds)
+        foreach (var child in _scene.ChildBounds)
         {
-            e.Graphics.DrawLine(guidePen, _anchorBounds.Right, _anchorBounds.Top + (_anchorBounds.Height / 2), child.Left, child.Top + (child.Height / 2));
+            e.Graphics.DrawLine(guidePen, _scene.AnchorBounds.Right, _scene.AnchorBounds.Top + (_scene.AnchorBounds.Height / 2), child.Left, child.Top + (child.Height / 2));
             e.Graphics.DrawRectangle(childPen, child);
         }
     }
@@ -85,7 +86,7 @@ public sealed class OverlayProbeForm : Form
     {
         base.OnMouseDown(e);
 
-        var childIndex = OverlayHitTester.ResolveChildIndex(_childBounds, e.Location);
+        var childIndex = OverlayHitTester.ResolveChildIndex(_scene.ChildBounds, e.Location);
         if (childIndex is int resolvedIndex)
         {
             ChildInvoked?.Invoke(resolvedIndex);
@@ -97,7 +98,7 @@ public sealed class OverlayProbeForm : Form
         if (m.Msg == WmNcHitTest)
         {
             var clientPoint = PointToClient(new Point((short)(m.LParam.ToInt32() & 0xFFFF), (short)((m.LParam.ToInt32() >> 16) & 0xFFFF)));
-            if (_anchorBounds.Contains(clientPoint) || OverlayHitTester.ResolveChildIndex(_childBounds, clientPoint) is not null)
+            if (_scene.AnchorBounds.Contains(clientPoint) || OverlayHitTester.ResolveChildIndex(_scene.ChildBounds, clientPoint) is not null)
             {
                 m.Result = (IntPtr)HtClient;
                 return;

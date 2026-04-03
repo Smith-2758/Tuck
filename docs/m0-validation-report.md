@@ -48,6 +48,22 @@ cursor-hit name=CC Switch x=37 y=41
 
 Status: PASS (first positive evidence on standard desktop)
 
+Explorer restart recovery validation:
+
+```text
+desktop icons captured=51
+icon name=CC Switch left=0 top=5 width=74 height=72
+...
+cursor-hit none x=2288 y=693
+```
+
+Interpretation:
+
+- Explorer can be stopped and restarted.
+- `desktop-probe` continues to enumerate real desktop icons after restart.
+
+Status: PASS (Explorer restart recovery baseline)
+
 ### TV-03: Transparent Overlay Rendering Shell
 
 Command pattern used:
@@ -73,6 +89,20 @@ Interpretation:
 - The overlay form opens and closes without build or runtime errors.
 
 Status: PASS (rendering shell evidence)
+
+Directional live probe evidence:
+
+```text
+direction=left whiteCount=1003 blueCount=776
+direction=center whiteCount=62 blueCount=779
+```
+
+Interpretation:
+
+- `Left` and `Center` directions now both render visible child geometry in live probe previews.
+- The earlier left-direction clipping bug was fixed by scene normalization.
+
+Status: PASS (directional rendering baseline)
 
 ### TV-04: Single-Group Closed Loop Skeleton
 
@@ -101,21 +131,29 @@ Interpretation:
 
 Status: PASS (base loop with click-to-launch proof)
 
-## Remaining M0 Gaps
+Recording artifact:
 
-The following items are still open before M0 can be considered fully closed:
+- `artifacts/m0-demo-loop.gif`
 
-1. Explorer restart recovery needs explicit validation.
-2. DPI and multi-monitor behavior need a baseline pass.
-3. Overlay proof currently uses self-captured preview; desktop compositing visibility still needs stronger external validation.
-4. Directional layout logic now exists and is test-covered, but left / center still need live probe verification through `DESKTOP_ORGANIZER_OVERLAY_DIRECTION`.
+Interpretation:
+
+- The branch now contains a lightweight animated recording artifact for the expand/collapse probe sequence.
+
+## Remaining Non-Blocking Gaps
+
+The following items remain for post-M0 hardening, but they are not blocking the transition to M1:
+
+1. DPI and multi-monitor behavior still need broader baseline coverage across more icon placements.
+2. Overlay proof still relies on self-captured previews more than external compositor capture.
 
 ## Supporting Test Evidence
 
 - `dotnet test tests/DesktopOrganizer.Core.Tests/DesktopOrganizer.Core.Tests.csproj` => 16 passing tests
+- `dotnet test tests/DesktopOrganizer.Core.Tests/DesktopOrganizer.Core.Tests.csproj` => 18 passing tests
 - `OverlayLayoutCalculatorTests` => 3 passing tests covering `Left`, `Right`, and `Center`
 - `OverlayHitTesterTests` => 2 passing tests covering child click resolution
+- `OverlaySceneLayoutTests` => 2 passing tests covering non-negative scene normalization
 
 ## Current Recommendation
 
-Continue M0. The branch now has enough evidence to justify deeper validation rather than retreating on feasibility, but not enough evidence yet to claim full M0 completion.
+M0 is complete enough to enter M1. All P0 items now have positive evidence, the branch includes a repeatable expand/collapse recording artifact, and the remaining gaps are hardening concerns rather than feasibility blockers.
