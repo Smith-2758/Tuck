@@ -12,9 +12,13 @@ public interface IOverlayWindow : IDisposable
 
     void Show();
 
+    void SetItems(IReadOnlyList<OverlayDisplayItem> items);
+
     void UpdateScene(Point anchorCenter, OverlayScene scene);
 
     void SavePreview(string outputPath);
+
+    void BeginCollapse();
 
     void Close();
 }

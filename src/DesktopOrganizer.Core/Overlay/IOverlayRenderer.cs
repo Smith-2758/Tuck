@@ -4,5 +4,5 @@ namespace DesktopOrganizer.Core.Overlay;
 
 public interface IOverlayRenderer
 {
-    void Render(Graphics graphics, OverlayScene scene);
+    void Render(Graphics graphics, OverlayRenderFrame frame);
 }

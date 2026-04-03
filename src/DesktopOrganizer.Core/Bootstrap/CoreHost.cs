@@ -149,9 +149,15 @@ public sealed class CoreHost : IDisposable
         var controller = EnsureOverlayController();
         EventHandler closeHandler = (_, _) => Application.ExitThread();
         controller.Closed += closeHandler;
+        var probeItems = new[]
+        {
+            new OverlayDisplayItem("Probe 1", null),
+            new OverlayDisplayItem("Probe 2", null),
+            new OverlayDisplayItem("Probe 3", null),
+        };
 
         _writer.WriteLine($"overlay-probe showing at x={point.X} y={point.Y}");
-        controller.Show(new System.Drawing.Point(point.X, point.Y), ResolveOverlayDirection());
+        controller.Show(new System.Drawing.Point(point.X, point.Y), ResolveOverlayDirection(), probeItems);
         Application.DoEvents();
 
         var previewPath = Environment.GetEnvironmentVariable("DESKTOP_ORGANIZER_OVERLAY_CAPTURE_PATH");
@@ -264,15 +270,16 @@ public sealed class CoreHost : IDisposable
         };
 
         var controller = EnsureOverlayController();
+        var displayItems = BuildOverlayDisplayItems();
         _writer.WriteLine($"m0-demo overlay-show x={anchorPoint.X} y={anchorPoint.Y}");
 
         if (controller.IsVisible)
         {
-            controller.Update(anchorPoint, configuredDirection);
+            controller.Update(anchorPoint, configuredDirection, displayItems);
             return;
         }
 
-        controller.Show(anchorPoint, configuredDirection);
+        controller.Show(anchorPoint, configuredDirection, displayItems);
 
         var previewPath = Environment.GetEnvironmentVariable("DESKTOP_ORGANIZER_OVERLAY_CAPTURE_PATH");
         if (!string.IsNullOrWhiteSpace(previewPath))
@@ -415,6 +422,18 @@ public sealed class CoreHost : IDisposable
         {
             _configuredRuntime.Session.VisualState = GroupVisualState.Idle;
         }
+    }
+
+    private IReadOnlyList<OverlayDisplayItem> BuildOverlayDisplayItems()
+    {
+        if (_configuredRuntime is null)
+        {
+            return Array.Empty<OverlayDisplayItem>();
+        }
+
+        return _configuredRuntime.LaunchTargets
+            .Select(item => new OverlayDisplayItem(item.Name, item.ShortcutPath ?? item.TargetPath))
+            .ToArray();
     }
 
     private static OverlayDirection ResolveOverlayDirection()
