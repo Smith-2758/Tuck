@@ -1,6 +1,9 @@
 using DesktopOrganizer.Core.Desktop;
+using DesktopOrganizer.Core.Groups;
 using DesktopOrganizer.Core.Input;
 using DesktopOrganizer.Core.Overlay;
+using DesktopOrganizer.Core.Tray;
+using DesktopOrganizer.Shared.Configuration;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Windows.Forms;
@@ -11,28 +14,27 @@ public sealed class CoreHost : IDisposable
 {
     private readonly CoreRuntimeOptions _options;
     private readonly TextWriter _writer;
+    private readonly ConfiguredRuntimeLoader _configuredRuntimeLoader;
+    private readonly CoreLifecycleController _lifecycleController = new();
     private readonly DesktopContextResolver _desktopContextResolver = new();
+    private readonly GroupStateEngine _groupStateEngine = new();
     private readonly ConcurrentQueue<WheelEvent> _pendingWheelEvents = new();
-    private static readonly DemoLaunchTarget[] DemoLaunchTargets =
-    [
-        new("powershell.exe", "-NoLogo -NoProfile -WindowStyle Hidden -Command exit 0"),
-        new("powershell.exe", "-NoLogo -NoProfile -WindowStyle Hidden -Command exit 0"),
-        new("powershell.exe", "-NoLogo -NoProfile -WindowStyle Hidden -Command exit 0"),
-    ];
     private MouseWheelHook? _mouseWheelHook;
     private OverlayProbeForm? _overlayProbeForm;
+    private ConfiguredGroupRuntime? _configuredRuntime;
 
     public CoreHost(CoreRuntimeOptions options, TextWriter writer)
     {
         _options = options;
         _writer = writer;
+        _configuredRuntimeLoader = new ConfiguredRuntimeLoader(AppContext.BaseDirectory);
     }
 
     public int Run()
     {
         return _options.Mode switch
         {
-            CoreRuntimeMode.Idle => RunIdle(),
+            CoreRuntimeMode.Core => RunCore(),
             CoreRuntimeMode.WheelProbe => RunWheelProbe(),
             CoreRuntimeMode.DesktopProbe => RunDesktopProbe(),
             CoreRuntimeMode.OverlayProbe => RunOverlayProbe(),
@@ -46,16 +48,18 @@ public sealed class CoreHost : IDisposable
         _mouseWheelHook?.Dispose();
     }
 
-    private int RunIdle()
-    {
-        _writer.WriteLine("Core idle mode ready.");
-        return 0;
-    }
-
     private int RunPlaceholder(string modeName)
     {
         _writer.WriteLine($"{modeName} is reserved for M0 and not wired yet.");
         return 0;
+    }
+
+    private int RunCore()
+    {
+        using var trayController = CreateTrayController();
+        trayController.Show();
+        _writer.WriteLine("core mode active; tray ready.");
+        return RunM0Demo();
     }
 
     private int RunWheelProbe()
@@ -160,6 +164,13 @@ public sealed class CoreHost : IDisposable
         using var context = new ApplicationContext();
         using var drainTimer = new System.Windows.Forms.Timer { Interval = 50 };
 
+        _configuredRuntime = LoadConfiguredRuntime();
+        if (_configuredRuntime is null)
+        {
+            _writer.WriteLine("m0-demo no enabled group available.");
+            return 1;
+        }
+
         _writer.WriteLine("m0-demo active; move cursor over a desktop icon and send mouse wheel. Press Ctrl+C to stop.");
 
         ConsoleCancelEventHandler cancelHandler = (_, e) =>
@@ -192,6 +203,15 @@ public sealed class CoreHost : IDisposable
 
     private void DrainDemoQueue()
     {
+        if (_lifecycleController.IsPaused)
+        {
+            while (_pendingWheelEvents.TryDequeue(out _))
+            {
+            }
+
+            return;
+        }
+
         while (_pendingWheelEvents.TryDequeue(out var wheelEvent))
         {
             var hit = _desktopContextResolver.ResolveAtScreenPoint(wheelEvent.ScreenX, wheelEvent.ScreenY);
@@ -201,6 +221,7 @@ public sealed class CoreHost : IDisposable
                 continue;
             }
 
+            _groupStateEngine.BeginExpand(_configuredRuntime!.Session);
             _writer.WriteLine($"m0-demo hit name={hit.DisplayName} x={wheelEvent.ScreenX} y={wheelEvent.ScreenY} delta={wheelEvent.Delta}");
             ShowOverlayProbe(new System.Drawing.Point(wheelEvent.ScreenX, wheelEvent.ScreenY));
         }
@@ -213,12 +234,23 @@ public sealed class CoreHost : IDisposable
             return;
         }
 
-        _overlayProbeForm = new OverlayProbeForm(anchorPoint, ResolveOverlayDirection());
+        var configuredDirection = _configuredRuntime?.Session.ExpandDirection switch
+        {
+            ExpandDirection.Left => OverlayDirection.Left,
+            ExpandDirection.Center => OverlayDirection.Center,
+            _ => ResolveOverlayDirection(),
+        };
+
+        _overlayProbeForm = new OverlayProbeForm(anchorPoint, configuredDirection);
         _writer.WriteLine($"m0-demo overlay-show x={anchorPoint.X} y={anchorPoint.Y}");
         _overlayProbeForm.ChildInvoked += HandleOverlayChildInvoked;
         _overlayProbeForm.FormClosed += (_, _) =>
         {
             _writer.WriteLine("m0-demo overlay-closed");
+            if (_configuredRuntime is not null)
+            {
+                _configuredRuntime.Session.VisualState = GroupVisualState.Idle;
+            }
             _overlayProbeForm = null;
         };
 
@@ -233,25 +265,39 @@ public sealed class CoreHost : IDisposable
 
     private void HandleOverlayChildInvoked(int childIndex)
     {
-        if (childIndex < 0 || childIndex >= DemoLaunchTargets.Length)
+        if (_configuredRuntime is null || childIndex < 0 || childIndex >= _configuredRuntime.LaunchTargets.Count)
         {
             return;
         }
 
-        var target = DemoLaunchTargets[childIndex];
+        var target = _configuredRuntime.LaunchTargets[childIndex];
         Process.Start(new ProcessStartInfo
         {
-            FileName = target.FileName,
+            FileName = target.TargetPath,
             Arguments = target.Arguments,
+            WorkingDirectory = target.WorkingDirectory ?? string.Empty,
             UseShellExecute = false,
             CreateNoWindow = true,
         });
 
-        _writer.WriteLine($"m0-demo child-launch target={target.FileName}");
+        _groupStateEngine.HandleLaunch(_configuredRuntime.Session, collapseAfterLaunch: true);
+        _writer.WriteLine($"m0-demo child-launch target={target.TargetPath}");
         _overlayProbeForm?.Close();
     }
 
-    private sealed record DemoLaunchTarget(string FileName, string Arguments);
+    private ConfiguredGroupRuntime? LoadConfiguredRuntime()
+    {
+        var configuredPath = Environment.GetEnvironmentVariable("DESKTOP_ORGANIZER_CONFIG_PATH");
+        return _configuredRuntimeLoader.LoadFirstEnabledAsync(configuredPath, CancellationToken.None).GetAwaiter().GetResult();
+    }
+
+    private TrayController CreateTrayController()
+    {
+        return new TrayController(
+            openDashboard: () => _writer.WriteLine("tray open-dashboard requested"),
+            lifecycleController: _lifecycleController,
+            exitCore: Application.ExitThread);
+    }
 
     private static OverlayDirection ResolveOverlayDirection()
     {

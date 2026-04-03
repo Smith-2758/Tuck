@@ -9,10 +9,11 @@ public sealed class CoreRuntimeOptionsTests
     {
         var options = CoreRuntimeOptions.Parse(Array.Empty<string>());
 
-        Assert.Equal(CoreRuntimeMode.Idle, options.Mode);
+        Assert.Equal(CoreRuntimeMode.Core, options.Mode);
     }
 
     [Theory]
+    [InlineData("core", CoreRuntimeMode.Core)]
     [InlineData("wheel-probe", CoreRuntimeMode.WheelProbe)]
     [InlineData("desktop-probe", CoreRuntimeMode.DesktopProbe)]
     [InlineData("overlay-probe", CoreRuntimeMode.OverlayProbe)]

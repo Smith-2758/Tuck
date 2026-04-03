@@ -1,0 +1,81 @@
+{
+  "schemaVersion": "1.0.0",
+  "appVersion": "1.0.0",
+  "globalSettings": {
+    "launchAtStartup": true,
+    "minimizeToTray": true,
+    "animationDurationMs": 180,
+    "itemSpacingPx": 24,
+    "logLevel": "info",
+    "collapseModeDefault": "autoOnLeaveOrBlankClick",
+    "expandDirectionDefault": "right"
+  },
+  "groups": [
+    {
+      "id": "grp-office",
+      "name": "Office",
+      "enabled": true,
+      "expandDirection": "right",
+      "collapseMode": "autoOnLeaveOrBlankClick",
+      "anchorPolicy": {
+        "source": "firstItem",
+        "allowAutoPromoteOnAnchorMissing": true,
+        "respectUserDeletion": true
+      },
+      "desktopBinding": {
+        "desktopFolder": "%USERPROFILE%\\Desktop",
+        "managedAnchorShortcutPath": "%USERPROFILE%\\Desktop\\OfficeAnchor.lnk",
+        "lastKnownAnchorShortcutName": "OfficeAnchor.lnk",
+        "lastKnownAnchorTargetPath": "powershell.exe"
+      },
+      "items": [
+        {
+          "id": "item-1",
+          "name": "Probe 1",
+          "type": "shortcut",
+          "shortcutPath": null,
+          "targetPath": "powershell.exe",
+          "arguments": "-NoLogo -NoProfile -WindowStyle Hidden -Command exit 0",
+          "workingDirectory": null,
+          "iconSource": "shortcut",
+          "enabled": true,
+          "order": 0
+        },
+        {
+          "id": "item-2",
+          "name": "Probe 2",
+          "type": "shortcut",
+          "shortcutPath": null,
+          "targetPath": "powershell.exe",
+          "arguments": "-NoLogo -NoProfile -WindowStyle Hidden -Command exit 0",
+          "workingDirectory": null,
+          "iconSource": "shortcut",
+          "enabled": true,
+          "order": 1
+        },
+        {
+          "id": "item-3",
+          "name": "Probe 3",
+          "type": "shortcut",
+          "shortcutPath": null,
+          "targetPath": "powershell.exe",
+          "arguments": "-NoLogo -NoProfile -WindowStyle Hidden -Command exit 0",
+          "workingDirectory": null,
+          "iconSource": "shortcut",
+          "enabled": true,
+          "order": 2
+        }
+      ],
+      "runtimeState": {
+        "status": "healthy",
+        "lastExpandedAt": null,
+        "lastAnchorValidationAt": null,
+        "lastSelfHealAt": null,
+        "lastErrorCode": null,
+        "lastErrorMessage": null,
+        "anchorSuppressedByUser": false,
+        "anchorSuppressedAt": null
+      }
+    }
+  ]
+}

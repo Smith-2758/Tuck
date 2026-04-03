@@ -1,0 +1,32 @@
+using DesktopOrganizer.Core.Groups;
+using DesktopOrganizer.Shared.Configuration;
+
+namespace DesktopOrganizer.Core.Bootstrap;
+
+public sealed class ConfiguredRuntimeLoader
+{
+    private readonly string _baseDirectory;
+
+    public ConfiguredRuntimeLoader(string baseDirectory)
+    {
+        _baseDirectory = baseDirectory;
+    }
+
+    public string ResolveConfigPath(string? configuredPath)
+    {
+        if (!string.IsNullOrWhiteSpace(configuredPath))
+        {
+            return configuredPath;
+        }
+
+        return Path.GetFullPath(Path.Combine(_baseDirectory, "..", "..", "..", "..", "..", "samples", "desktop-organizer.sample.json"));
+    }
+
+    public async Task<ConfiguredGroupRuntime?> LoadFirstEnabledAsync(string? configuredPath, CancellationToken cancellationToken)
+    {
+        var resolvedPath = ResolveConfigPath(configuredPath);
+        var store = new ConfigStore(resolvedPath);
+        var config = await store.LoadAsync(cancellationToken);
+        return GroupSessionFactory.CreateFirstEnabled(config);
+    }
+}

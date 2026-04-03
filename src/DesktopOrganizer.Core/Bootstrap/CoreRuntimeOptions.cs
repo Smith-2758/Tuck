@@ -6,11 +6,12 @@ public sealed record CoreRuntimeOptions(CoreRuntimeMode Mode)
     {
         if (args.Length == 0)
         {
-            return new CoreRuntimeOptions(CoreRuntimeMode.Idle);
+            return new CoreRuntimeOptions(CoreRuntimeMode.Core);
         }
 
         return args[0].Trim().ToLowerInvariant() switch
         {
+            "core" => new CoreRuntimeOptions(CoreRuntimeMode.Core),
             "wheel-probe" => new CoreRuntimeOptions(CoreRuntimeMode.WheelProbe),
             "desktop-probe" => new CoreRuntimeOptions(CoreRuntimeMode.DesktopProbe),
             "overlay-probe" => new CoreRuntimeOptions(CoreRuntimeMode.OverlayProbe),

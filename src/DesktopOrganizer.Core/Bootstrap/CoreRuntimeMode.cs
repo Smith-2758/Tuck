@@ -2,7 +2,7 @@ namespace DesktopOrganizer.Core.Bootstrap;
 
 public enum CoreRuntimeMode
 {
-    Idle,
+    Core,
     WheelProbe,
     DesktopProbe,
     OverlayProbe,
