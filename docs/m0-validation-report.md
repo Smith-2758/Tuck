@@ -82,14 +82,14 @@ Command pattern used:
 DesktopOrganizer.Core.exe m0-demo
 ```
 
-Observed output after moving the cursor onto a known desktop icon and injecting a wheel event:
+Observed output after moving the cursor onto a known desktop icon, injecting a wheel event, and clicking the first child target:
 
 ```text
 m0-demo active; move cursor over a desktop icon and send mouse wheel. Press Ctrl+C to stop.
 m0-demo hit name=CC Switch x=37 y=41 delta=120
 m0-demo overlay-show x=37 y=41
+m0-demo child-launch target=powershell.exe
 m0-demo overlay-closed
-whiteCount=748 blueCount=776
 ```
 
 Interpretation:
@@ -97,8 +97,9 @@ Interpretation:
 - Wheel event is captured.
 - Screen coordinate is resolved to a real desktop icon.
 - Overlay opens and auto-collapses on the same flow.
+- First child target is clickable and launches a hidden process without disturbing the desktop session.
 
-Status: PASS (base loop only)
+Status: PASS (base loop with click-to-launch proof)
 
 ## Remaining M0 Gaps
 
@@ -106,8 +107,8 @@ The following items are still open before M0 can be considered fully closed:
 
 1. Explorer restart recovery needs explicit validation.
 2. DPI and multi-monitor behavior need a baseline pass.
-3. Current M0 demo proves expand/collapse, but not child item click launch.
-4. Overlay proof currently uses self-captured preview; desktop compositing visibility still needs stronger external validation.
+3. Overlay proof currently uses self-captured preview; desktop compositing visibility still needs stronger external validation.
+4. Left / right / center directional expansion is not implemented yet; the current M0 overlay is a fixed rightward probe.
 
 ## Current Recommendation
 

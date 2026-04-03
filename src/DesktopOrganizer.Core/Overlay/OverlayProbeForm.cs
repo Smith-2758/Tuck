@@ -5,9 +5,15 @@ namespace DesktopOrganizer.Core.Overlay;
 
 public sealed class OverlayProbeForm : Form
 {
+    private const int WmNcHitTest = 0x0084;
+    private const int HtClient = 1;
+    private const int HtTransparent = -1;
+
     private readonly Rectangle _anchorBounds;
     private readonly IReadOnlyList<Rectangle> _childBounds;
     private readonly System.Windows.Forms.Timer _closeTimer;
+
+    public event Action<int>? ChildInvoked;
 
     public OverlayProbeForm(Point anchorCenter)
     {
@@ -39,11 +45,10 @@ public sealed class OverlayProbeForm : Form
         get
         {
             const int WsExLayered = 0x80000;
-            const int WsExTransparent = 0x20;
             const int WsExToolWindow = 0x80;
 
             var createParams = base.CreateParams;
-            createParams.ExStyle |= WsExLayered | WsExTransparent | WsExToolWindow;
+            createParams.ExStyle |= WsExLayered | WsExToolWindow;
             return createParams;
         }
     }
@@ -79,6 +84,35 @@ public sealed class OverlayProbeForm : Form
             e.Graphics.DrawLine(guidePen, _anchorBounds.Right, _anchorBounds.Top + (_anchorBounds.Height / 2), child.Left, child.Top + (child.Height / 2));
             e.Graphics.DrawRectangle(childPen, child);
         }
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+
+        var childIndex = OverlayHitTester.ResolveChildIndex(_childBounds, e.Location);
+        if (childIndex is int resolvedIndex)
+        {
+            ChildInvoked?.Invoke(resolvedIndex);
+        }
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == WmNcHitTest)
+        {
+            var clientPoint = PointToClient(new Point((short)(m.LParam.ToInt32() & 0xFFFF), (short)((m.LParam.ToInt32() >> 16) & 0xFFFF)));
+            if (_anchorBounds.Contains(clientPoint) || OverlayHitTester.ResolveChildIndex(_childBounds, clientPoint) is not null)
+            {
+                m.Result = (IntPtr)HtClient;
+                return;
+            }
+
+            m.Result = (IntPtr)HtTransparent;
+            return;
+        }
+
+        base.WndProc(ref m);
     }
 
     protected override void Dispose(bool disposing)

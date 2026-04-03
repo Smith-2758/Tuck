@@ -2,6 +2,7 @@ using DesktopOrganizer.Core.Desktop;
 using DesktopOrganizer.Core.Input;
 using DesktopOrganizer.Core.Overlay;
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Windows.Forms;
 
 namespace DesktopOrganizer.Core.Bootstrap;
@@ -12,6 +13,12 @@ public sealed class CoreHost : IDisposable
     private readonly TextWriter _writer;
     private readonly DesktopContextResolver _desktopContextResolver = new();
     private readonly ConcurrentQueue<WheelEvent> _pendingWheelEvents = new();
+    private static readonly DemoLaunchTarget[] DemoLaunchTargets =
+    [
+        new("powershell.exe", "-NoLogo -NoProfile -WindowStyle Hidden -Command exit 0"),
+        new("powershell.exe", "-NoLogo -NoProfile -WindowStyle Hidden -Command exit 0"),
+        new("powershell.exe", "-NoLogo -NoProfile -WindowStyle Hidden -Command exit 0"),
+    ];
     private MouseWheelHook? _mouseWheelHook;
     private OverlayProbeForm? _overlayProbeForm;
 
@@ -208,6 +215,7 @@ public sealed class CoreHost : IDisposable
 
         _overlayProbeForm = new OverlayProbeForm(anchorPoint);
         _writer.WriteLine($"m0-demo overlay-show x={anchorPoint.X} y={anchorPoint.Y}");
+        _overlayProbeForm.ChildInvoked += HandleOverlayChildInvoked;
         _overlayProbeForm.FormClosed += (_, _) =>
         {
             _writer.WriteLine("m0-demo overlay-closed");
@@ -222,6 +230,28 @@ public sealed class CoreHost : IDisposable
 
         _overlayProbeForm.Show();
     }
+
+    private void HandleOverlayChildInvoked(int childIndex)
+    {
+        if (childIndex < 0 || childIndex >= DemoLaunchTargets.Length)
+        {
+            return;
+        }
+
+        var target = DemoLaunchTargets[childIndex];
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = target.FileName,
+            Arguments = target.Arguments,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        });
+
+        _writer.WriteLine($"m0-demo child-launch target={target.FileName}");
+        _overlayProbeForm?.Close();
+    }
+
+    private sealed record DemoLaunchTarget(string FileName, string Arguments);
 
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
     private struct CursorPoint
