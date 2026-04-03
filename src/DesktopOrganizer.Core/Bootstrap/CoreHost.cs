@@ -2,7 +2,9 @@ using DesktopOrganizer.Core.Desktop;
 using DesktopOrganizer.Core.Groups;
 using DesktopOrganizer.Core.Input;
 using DesktopOrganizer.Core.Overlay;
+using DesktopOrganizer.Core.Shortcuts;
 using DesktopOrganizer.Core.Tray;
+using DesktopOrganizer.Core.Watchers;
 using DesktopOrganizer.Shared.Configuration;
 using System.Collections.Concurrent;
 using System.Diagnostics;
@@ -16,11 +18,15 @@ public sealed class CoreHost : IDisposable
     private readonly TextWriter _writer;
     private readonly ConfiguredRuntimeLoader _configuredRuntimeLoader;
     private readonly CoreLifecycleController _lifecycleController = new();
+    private readonly ShortcutRepairService _shortcutRepairService = new();
     private readonly DesktopContextResolver _desktopContextResolver = new();
     private readonly GroupStateEngine _groupStateEngine = new();
     private readonly ConcurrentQueue<WheelEvent> _pendingWheelEvents = new();
     private MouseWheelHook? _mouseWheelHook;
+    private DesktopShortcutWatcher? _desktopShortcutWatcher;
     private OverlayProbeForm? _overlayProbeForm;
+    private string? _activeConfigPath;
+    private AppConfig? _activeConfig;
     private ConfiguredGroupRuntime? _configuredRuntime;
 
     public CoreHost(CoreRuntimeOptions options, TextWriter writer)
@@ -45,6 +51,7 @@ public sealed class CoreHost : IDisposable
 
     public void Dispose()
     {
+        DisposeDesktopShortcutWatcher();
         _mouseWheelHook?.Dispose();
     }
 
@@ -58,8 +65,7 @@ public sealed class CoreHost : IDisposable
     {
         using var trayController = CreateTrayController();
         trayController.Show();
-        _writer.WriteLine("core mode active; tray ready.");
-        return RunM0Demo();
+        return RunConfiguredLoop("core mode active; tray ready.", enableDesktopWatcher: true);
     }
 
     private int RunWheelProbe()
@@ -161,17 +167,27 @@ public sealed class CoreHost : IDisposable
 
     private int RunM0Demo()
     {
+        return RunConfiguredLoop("m0-demo active; move cursor over a desktop icon and send mouse wheel. Press Ctrl+C to stop.", enableDesktopWatcher: false);
+    }
+
+    private int RunConfiguredLoop(string activeMessage, bool enableDesktopWatcher)
+    {
         using var context = new ApplicationContext();
         using var drainTimer = new System.Windows.Forms.Timer { Interval = 50 };
 
-        _configuredRuntime = LoadConfiguredRuntime();
+        EnsureConfiguredStateLoaded();
         if (_configuredRuntime is null)
         {
             _writer.WriteLine("m0-demo no enabled group available.");
             return 1;
         }
 
-        _writer.WriteLine("m0-demo active; move cursor over a desktop icon and send mouse wheel. Press Ctrl+C to stop.");
+        if (enableDesktopWatcher)
+        {
+            StartDesktopShortcutWatcher();
+        }
+
+        _writer.WriteLine(activeMessage);
 
         ConsoleCancelEventHandler cancelHandler = (_, e) =>
         {
@@ -197,6 +213,7 @@ public sealed class CoreHost : IDisposable
         }
         finally
         {
+            DisposeDesktopShortcutWatcher();
             Console.CancelKeyPress -= cancelHandler;
         }
     }
@@ -285,10 +302,18 @@ public sealed class CoreHost : IDisposable
         _overlayProbeForm?.Close();
     }
 
-    private ConfiguredGroupRuntime? LoadConfiguredRuntime()
+    private void EnsureConfiguredStateLoaded()
     {
+        if (_activeConfig is not null)
+        {
+            return;
+        }
+
         var configuredPath = Environment.GetEnvironmentVariable("DESKTOP_ORGANIZER_CONFIG_PATH");
-        return _configuredRuntimeLoader.LoadFirstEnabledAsync(configuredPath, CancellationToken.None).GetAwaiter().GetResult();
+        _activeConfigPath = _configuredRuntimeLoader.ResolveConfigPath(configuredPath);
+        var store = new ConfigStore(_activeConfigPath);
+        _activeConfig = store.LoadAsync(CancellationToken.None).GetAwaiter().GetResult();
+        _configuredRuntime = GroupSessionFactory.CreateFirstEnabled(_activeConfig);
     }
 
     private TrayController CreateTrayController()
@@ -297,6 +322,76 @@ public sealed class CoreHost : IDisposable
             openDashboard: () => _writer.WriteLine("tray open-dashboard requested"),
             lifecycleController: _lifecycleController,
             exitCore: Application.ExitThread);
+    }
+
+    private void StartDesktopShortcutWatcher()
+    {
+        if (_desktopShortcutWatcher is not null || _activeConfig is null || _configuredRuntime is null)
+        {
+            return;
+        }
+
+        var group = _activeConfig.Groups.FirstOrDefault(candidate => string.Equals(candidate.Id, _configuredRuntime.Session.GroupId, StringComparison.Ordinal));
+        if (group is null)
+        {
+            return;
+        }
+
+        var desktopFolder = Environment.ExpandEnvironmentVariables(group.DesktopBinding.DesktopFolder);
+        if (!Directory.Exists(desktopFolder))
+        {
+            _writer.WriteLine($"core watcher skipped missing-desktop path={desktopFolder}");
+            return;
+        }
+
+        _desktopShortcutWatcher = new DesktopShortcutWatcher(desktopFolder);
+        _desktopShortcutWatcher.ShortcutChanged += HandleDesktopShortcutChanged;
+        _desktopShortcutWatcher.Start();
+        _writer.WriteLine($"core watcher active path={desktopFolder}");
+    }
+
+    private void DisposeDesktopShortcutWatcher()
+    {
+        if (_desktopShortcutWatcher is null)
+        {
+            return;
+        }
+
+        _desktopShortcutWatcher.ShortcutChanged -= HandleDesktopShortcutChanged;
+        _desktopShortcutWatcher.Dispose();
+        _desktopShortcutWatcher = null;
+    }
+
+    private void HandleDesktopShortcutChanged(object? sender, DesktopShortcutWatchEvent change)
+    {
+        if (_lifecycleController.IsPaused
+            || _activeConfig is null
+            || _configuredRuntime is null
+            || string.IsNullOrWhiteSpace(_activeConfigPath))
+        {
+            return;
+        }
+
+        try
+        {
+            var outcome = _shortcutRepairService
+                .HandleShortcutChangeAsync(_activeConfigPath, _activeConfig, _configuredRuntime, change, CancellationToken.None)
+                .GetAwaiter()
+                .GetResult();
+
+            if (!outcome.Persisted)
+            {
+                return;
+            }
+
+            _activeConfig = outcome.UpdatedConfig;
+            _configuredRuntime = GroupSessionFactory.CreateFirstEnabled(_activeConfig);
+            _writer.WriteLine($"shortcut-repair action={outcome.PromotionResult.Action} target={outcome.PromotionResult.ReplacementItem?.TargetPath ?? "<none>"}");
+        }
+        catch (ConfigStoreException ex)
+        {
+            _writer.WriteLine($"shortcut-repair failed message={ex.Message}");
+        }
     }
 
     private static OverlayDirection ResolveOverlayDirection()
