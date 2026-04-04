@@ -17,6 +17,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DesktopOrganizer.Shared.Tes
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DesktopOrganizer.Core.Tests", "tests\DesktopOrganizer.Core.Tests\DesktopOrganizer.Core.Tests.csproj", "{12316E9F-65B0-4358-BB97-6A168ECAADB2}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DesktopOrganizer.Dashboard.Tests", "tests\DesktopOrganizer.Dashboard.Tests\DesktopOrganizer.Dashboard.Tests.csproj", "{BE47E786-F004-43A9-B1DA-DBB760A29753}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -46,6 +48,10 @@ Global
 		{12316E9F-65B0-4358-BB97-6A168ECAADB2}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{12316E9F-65B0-4358-BB97-6A168ECAADB2}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{12316E9F-65B0-4358-BB97-6A168ECAADB2}.Release|Any CPU.Build.0 = Release|Any CPU
+		{BE47E786-F004-43A9-B1DA-DBB760A29753}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{BE47E786-F004-43A9-B1DA-DBB760A29753}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{BE47E786-F004-43A9-B1DA-DBB760A29753}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{BE47E786-F004-43A9-B1DA-DBB760A29753}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{20FB5931-84BC-4D86-8950-436E349CB3A3} = {3012078C-81A9-43EA-883E-184158F19957}
@@ -53,5 +59,6 @@ Global
 		{C3D44CF4-FD13-4366-86E6-A4C8D8E7240E} = {3012078C-81A9-43EA-883E-184158F19957}
 		{3C6035DF-79FE-44DD-B5F1-6B328B371B2E} = {423E3384-F35B-403F-9B48-F10ACA3032F9}
 		{12316E9F-65B0-4358-BB97-6A168ECAADB2} = {423E3384-F35B-403F-9B48-F10ACA3032F9}
+		{BE47E786-F004-43A9-B1DA-DBB760A29753} = {423E3384-F35B-403F-9B48-F10ACA3032F9}
 	EndGlobalSection
 EndGlobal
