@@ -1,4 +1,5 @@
 using DesktopOrganizer.Dashboard.ViewModels;
+using DesktopOrganizer.Shared.Shell;
 using System.Drawing;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -57,34 +58,9 @@ public sealed class ShortcutMetadataResolver : IShortcutIconResolver
     {
         try
         {
-            Icon? icon = null;
+            using var icon = ResolveShellIcon(shortcutPath, targetPath, iconPath);
 
-            // Try icon location from shortcut first
-            if (!string.IsNullOrWhiteSpace(iconPath))
-            {
-                var parts = iconPath.Split(',');
-                var path = parts[0];
-                var index = parts.Length > 1 && int.TryParse(parts[1], out var i) ? i : 0;
-
-                if (File.Exists(path))
-                {
-                    icon = ExtractIconFromFile(path, index);
-                }
-            }
-
-            // Try target executable
-            if (icon == null && !string.IsNullOrWhiteSpace(targetPath) && File.Exists(targetPath))
-            {
-                icon = Icon.ExtractAssociatedIcon(targetPath);
-            }
-
-            // Try shortcut file itself
-            if (icon == null && !string.IsNullOrWhiteSpace(shortcutPath) && File.Exists(shortcutPath))
-            {
-                icon = Icon.ExtractAssociatedIcon(shortcutPath);
-            }
-
-            return icon != null ? ConvertToImageSource(icon) : null;
+            return icon is not null ? ConvertToImageSource(icon) : null;
         }
         catch
         {
@@ -92,24 +68,42 @@ public sealed class ShortcutMetadataResolver : IShortcutIconResolver
         }
     }
 
-    private static Icon? ExtractIconFromFile(string path, int index)
+    private static Icon? ResolveShellIcon(string? shortcutPath, string? targetPath, string? iconPath)
     {
-        try
+        if (!string.IsNullOrWhiteSpace(iconPath))
         {
-            var iconPtr = ExtractIcon(IntPtr.Zero, path, index);
-            return iconPtr != IntPtr.Zero ? Icon.FromHandle(iconPtr) : null;
+            var parts = iconPath.Split(',');
+            var path = parts[0].Trim();
+            var index = parts.Length > 1 && int.TryParse(parts[1], out var parsedIndex) ? parsedIndex : 0;
+            var extractedIcon = ShellIconExtractor.ExtractLargeIcon(path, index);
+            if (extractedIcon is not null)
+            {
+                return extractedIcon;
+            }
         }
-        catch
+
+        if (!string.IsNullOrWhiteSpace(targetPath))
         {
-            return null;
+            var targetIcon = ShellIconExtractor.ExtractLargeIcon(targetPath);
+            if (targetIcon is not null)
+            {
+                return targetIcon;
+            }
         }
+
+        if (!string.IsNullOrWhiteSpace(shortcutPath))
+        {
+            return ShellIconExtractor.ExtractLargeIcon(shortcutPath);
+        }
+
+        return null;
     }
 
     private static ImageSource? ConvertToImageSource(Icon icon)
     {
         try
         {
-            var bitmap = icon.ToBitmap();
+            using var bitmap = icon.ToBitmap();
             var hBitmap = bitmap.GetHbitmap();
 
             try
@@ -130,9 +124,6 @@ public sealed class ShortcutMetadataResolver : IShortcutIconResolver
             return null;
         }
     }
-
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-    private static extern IntPtr ExtractIcon(IntPtr hInst, string lpszExeFileName, int nIconIndex);
 
     [DllImport("gdi32.dll")]
     private static extern bool DeleteObject(IntPtr hObject);

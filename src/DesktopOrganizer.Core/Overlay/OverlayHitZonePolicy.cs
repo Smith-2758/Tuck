@@ -11,11 +11,6 @@ public sealed class OverlayHitZonePolicy : IOverlayHitZonePolicy
             return new OverlayInteractionResult(OverlayInteractionZone.Transparent);
         }
 
-        if (frame.AnchorBounds.Contains(point))
-        {
-            return new OverlayInteractionResult(OverlayInteractionZone.Anchor);
-        }
-
         if (!frame.ShowChildren)
         {
             return new OverlayInteractionResult(OverlayInteractionZone.Transparent);

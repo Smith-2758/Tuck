@@ -6,7 +6,7 @@ namespace DesktopOrganizer.Core.Tests.Overlay;
 public sealed class OverlayHitZonePolicyTests
 {
     [Fact]
-    public void Resolve_returns_anchor_zone_for_anchor_point()
+    public void Resolve_returns_transparent_zone_for_anchor_point_when_anchor_is_not_rendered()
     {
         var frame = new OverlayRenderFrame(
             new Rectangle(16, 16, 64, 64),
@@ -19,7 +19,7 @@ public sealed class OverlayHitZonePolicyTests
 
         var result = policy.Resolve(frame, new Point(24, 24));
 
-        Assert.Equal(OverlayInteractionZone.Anchor, result.Zone);
+        Assert.Equal(OverlayInteractionZone.Transparent, result.Zone);
         Assert.Null(result.ChildIndex);
     }
 

@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Drawing.Imaging;
 using System.Windows.Forms;
 
 namespace DesktopOrganizer.Core.Overlay;
@@ -8,6 +9,9 @@ public sealed class OverlayProbeForm : Form, IOverlayWindow
     private const int WmNcHitTest = 0x0084;
     private const int HtClient = 1;
     private const int HtTransparent = -1;
+    private const int UlwAlpha = 0x2;
+    private const byte AcSrcOver = 0x0;
+    private const byte AcSrcAlpha = 0x1;
     private static readonly TimeSpan AnimationDuration = TimeSpan.FromMilliseconds(180);
     private OverlayScene _scene = new(Rectangle.Empty, Array.Empty<Rectangle>(), Size.Empty, Point.Empty);
     private OverlayRenderFrame _frame = new(Rectangle.Empty, Array.Empty<OverlayRenderItem>(), Size.Empty, 0f, false, false);
@@ -17,6 +21,7 @@ public sealed class OverlayProbeForm : Form, IOverlayWindow
     private readonly System.Windows.Forms.Timer _closeTimer;
     private readonly System.Windows.Forms.Timer _animationTimer;
     private IReadOnlyList<OverlayDisplayItem> _displayItems = Array.Empty<OverlayDisplayItem>();
+    private Bitmap? _previewBitmap;
     private DateTimeOffset _lastAnimationTick;
     private float _animationProgress;
     private bool _isCollapsing;
@@ -30,13 +35,13 @@ public sealed class OverlayProbeForm : Form, IOverlayWindow
             anchorCenter,
             OverlaySceneFactory.Create(new Rectangle(0, 0, 64, 64), 3, 24, 16, direction),
             [new OverlayDisplayItem("Probe 1", null), new OverlayDisplayItem("Probe 2", null), new OverlayDisplayItem("Probe 3", null)],
-            new OverlayGuideRenderer(),
+            new OverlayTransparentRenderer(),
             new OverlayHitZonePolicy())
     {
     }
 
     public OverlayProbeForm(Point anchorCenter, OverlayDirection direction, IReadOnlyList<OverlayDisplayItem> items)
-        : this(anchorCenter, OverlaySceneFactory.Create(new Rectangle(0, 0, 64, 64), Math.Max(items.Count, 1), 24, 16, direction), items, new OverlayGuideRenderer(), new OverlayHitZonePolicy())
+        : this(anchorCenter, OverlaySceneFactory.Create(new Rectangle(0, 0, 64, 64), Math.Max(items.Count, 1), 24, 16, direction), items, new OverlayTransparentRenderer(), new OverlayHitZonePolicy())
     {
     }
 
@@ -44,8 +49,6 @@ public sealed class OverlayProbeForm : Form, IOverlayWindow
     {
         _renderer = renderer;
         _hitZonePolicy = hitZonePolicy;
-        BackColor = Color.Magenta;
-        TransparencyKey = Color.Magenta;
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
@@ -81,6 +84,7 @@ public sealed class OverlayProbeForm : Form, IOverlayWindow
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
+        ApplyLayeredSurface();
         _lastAnimationTick = DateTimeOffset.UtcNow;
         _animationTimer.Start();
         _closeTimer.Start();
@@ -94,9 +98,12 @@ public sealed class OverlayProbeForm : Form, IOverlayWindow
 
     public void SavePreview(string outputPath)
     {
-        using var bitmap = new Bitmap(Width, Height);
-        DrawToBitmap(bitmap, new Rectangle(0, 0, Width, Height));
-        bitmap.Save(outputPath, System.Drawing.Imaging.ImageFormat.Png);
+        if (_previewBitmap is null)
+        {
+            return;
+        }
+
+        _previewBitmap.Save(outputPath, ImageFormat.Png);
     }
 
     public void UpdateScene(Point anchorCenter, OverlayScene scene)
@@ -169,6 +176,7 @@ public sealed class OverlayProbeForm : Form, IOverlayWindow
         {
             _animationTimer.Dispose();
             _closeTimer.Dispose();
+            _previewBitmap?.Dispose();
         }
 
         base.Dispose(disposing);
@@ -189,7 +197,7 @@ public sealed class OverlayProbeForm : Form, IOverlayWindow
         Width = _frame.CanvasSize.Width;
         Height = _frame.CanvasSize.Height;
         Location = new Point(anchorCenter.X - _frame.AnchorBounds.Left, anchorCenter.Y - _frame.AnchorBounds.Top);
-        Invalidate();
+        ApplyLayeredSurface();
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
@@ -210,7 +218,7 @@ public sealed class OverlayProbeForm : Form, IOverlayWindow
         _animationProgress = Math.Clamp(_animationProgress + (_isCollapsing ? -delta : delta), 0f, 1f);
         _lastAnimationTick = now;
         RebuildFrame(isExpanded: !_isCollapsing, progress: _animationProgress);
-        Invalidate();
+        ApplyLayeredSurface();
 
         if (_isCollapsing && _animationProgress <= 0f)
         {
@@ -228,5 +236,114 @@ public sealed class OverlayProbeForm : Form, IOverlayWindow
     private void RebuildFrame(bool isExpanded, float progress)
     {
         _frame = OverlayAnimatedLayout.Build(_scene, _displayItems, progress, isExpanded);
+    }
+
+    private void ApplyLayeredSurface()
+    {
+        if (!IsHandleCreated || Width <= 0 || Height <= 0)
+        {
+            return;
+        }
+
+        using var bitmap = new Bitmap(Width, Height, PixelFormat.Format32bppArgb);
+        using (var graphics = Graphics.FromImage(bitmap))
+        {
+            graphics.Clear(Color.Transparent);
+            _renderer.Render(graphics, _frame);
+        }
+
+        _previewBitmap?.Dispose();
+        _previewBitmap = (Bitmap)bitmap.Clone();
+
+        ApplyBitmap(bitmap);
+    }
+
+    private void ApplyBitmap(Bitmap bitmap)
+    {
+        var screenDc = GetDC(IntPtr.Zero);
+        var memoryDc = CreateCompatibleDC(screenDc);
+        var hBitmap = bitmap.GetHbitmap(Color.FromArgb(0));
+        var oldBitmap = SelectObject(memoryDc, hBitmap);
+
+        try
+        {
+            var size = new NativeSize(bitmap.Width, bitmap.Height);
+            var sourcePoint = new NativePoint(0, 0);
+            var topPos = new NativePoint(Left, Top);
+            var blend = new BlendFunction(AcSrcOver, 0, 255, AcSrcAlpha);
+
+            UpdateLayeredWindow(Handle, screenDc, ref topPos, ref size, memoryDc, ref sourcePoint, 0, ref blend, UlwAlpha);
+        }
+        finally
+        {
+            SelectObject(memoryDc, oldBitmap);
+            DeleteObject(hBitmap);
+            DeleteDC(memoryDc);
+            ReleaseDC(IntPtr.Zero, screenDc);
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    private static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr hdcDst, ref NativePoint pptDst, ref NativeSize psize, IntPtr hdcSrc, ref NativePoint pptSrc, int crKey, ref BlendFunction pblend, int dwFlags);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr GetDC(IntPtr hWnd);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    private static extern int ReleaseDC(IntPtr hWnd, IntPtr hDc);
+
+    [System.Runtime.InteropServices.DllImport("gdi32.dll", SetLastError = true)]
+    private static extern IntPtr CreateCompatibleDC(IntPtr hdc);
+
+    [System.Runtime.InteropServices.DllImport("gdi32.dll", SetLastError = true)]
+    private static extern bool DeleteDC(IntPtr hdc);
+
+    [System.Runtime.InteropServices.DllImport("gdi32.dll", SetLastError = true)]
+    private static extern IntPtr SelectObject(IntPtr hdc, IntPtr hObject);
+
+    [System.Runtime.InteropServices.DllImport("gdi32.dll", SetLastError = true)]
+    private static extern bool DeleteObject(IntPtr hObject);
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct NativePoint
+    {
+        public int X;
+        public int Y;
+
+        public NativePoint(int x, int y)
+        {
+            X = x;
+            Y = y;
+        }
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct NativeSize
+    {
+        public int CX;
+        public int CY;
+
+        public NativeSize(int cx, int cy)
+        {
+            CX = cx;
+            CY = cy;
+        }
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, Pack = 1)]
+    private struct BlendFunction
+    {
+        public byte BlendOp;
+        public byte BlendFlags;
+        public byte SourceConstantAlpha;
+        public byte AlphaFormat;
+
+        public BlendFunction(byte blendOp, byte blendFlags, byte sourceConstantAlpha, byte alphaFormat)
+        {
+            BlendOp = blendOp;
+            BlendFlags = blendFlags;
+            SourceConstantAlpha = sourceConstantAlpha;
+            AlphaFormat = alphaFormat;
+        }
     }
 }
