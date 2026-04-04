@@ -190,15 +190,15 @@
 
                         <StackPanel Grid.Column="2">
                             <TextBlock Foreground="{StaticResource MutedBrush}" Text="Config File" />
-                            <TextBox Margin="0,8,0,0"
-                                     Padding="12,10"
-                                     Background="#F7F4ED"
-                                     BorderBrush="#DED6CA"
-                                     BorderThickness="1"
-                                     IsReadOnly="True"
-                                     Text="{Binding ConfigPath}" />
-                        </StackPanel>
-                    </Grid>
+                             <TextBox Margin="0,8,0,0"
+                                      Padding="12,10"
+                                      Background="#F7F4ED"
+                                      BorderBrush="#DED6CA"
+                                      BorderThickness="1"
+                                      IsReadOnly="True"
+                                      Text="{Binding ConfigPath, Mode=OneWay}" />
+                         </StackPanel>
+                     </Grid>
 
                     <Grid Grid.Row="2" Margin="0,0,0,18">
                         <Grid.ColumnDefinitions>
