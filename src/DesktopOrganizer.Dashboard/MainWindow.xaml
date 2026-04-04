@@ -61,7 +61,7 @@
                         CornerRadius="999">
                     <TextBlock Foreground="White"
                                FontWeight="SemiBold"
-                               Text="Read-only scaffold" />
+                               Text="Editable scaffold" />
                 </Border>
             </DockPanel>
         </Border>
@@ -238,12 +238,49 @@
                                        FontWeight="SemiBold"
                                        Foreground="#1F1C18"
                                        Text="Applications" />
-                            <TextBlock DockPanel.Dock="Right"
-                                       Foreground="{StaticResource MutedBrush}"
-                                       Text="First item is treated as the current anchor." />
+                            <StackPanel DockPanel.Dock="Right"
+                                        Orientation="Horizontal"
+                                        HorizontalAlignment="Right">
+                                <Button Margin="0,0,10,0"
+                                        Padding="12,7"
+                                        Click="AddItem_Click"
+                                        IsEnabled="{Binding HasSelectedGroup}"
+                                        Background="#F7F4ED"
+                                        BorderBrush="#DED6CA"
+                                        BorderThickness="1"
+                                        Content="Add Shortcut" />
+                                <Button Margin="0,0,10,0"
+                                        Padding="12,7"
+                                        Click="MoveItemUp_Click"
+                                        IsEnabled="{Binding HasSelectedItem}"
+                                        Background="#F7F4ED"
+                                        BorderBrush="#DED6CA"
+                                        BorderThickness="1"
+                                        Content="Move Up" />
+                                <Button Margin="0,0,10,0"
+                                        Padding="12,7"
+                                        Click="MoveItemDown_Click"
+                                        IsEnabled="{Binding HasSelectedItem}"
+                                        Background="#F7F4ED"
+                                        BorderBrush="#DED6CA"
+                                        BorderThickness="1"
+                                        Content="Move Down" />
+                                <Button Padding="12,7"
+                                        Click="RemoveItem_Click"
+                                        IsEnabled="{Binding HasSelectedItem}"
+                                        Background="#F7F4ED"
+                                        BorderBrush="#DED6CA"
+                                        BorderThickness="1"
+                                        Content="Remove" />
+                            </StackPanel>
                         </DockPanel>
 
+                        <TextBlock Margin="0,0,0,12"
+                                   Foreground="{StaticResource MutedBrush}"
+                                   Text="Sorting controls define priority: item #1 is the live anchor used by Core." />
+
                         <ListBox ItemsSource="{Binding GroupDetails.Items}"
+                                 SelectedItem="{Binding SelectedItem}"
                                  BorderThickness="0"
                                  Background="Transparent">
                             <ListBox.ItemTemplate>
@@ -301,7 +338,7 @@
                             Background="#EEE7DA">
                         <TextBlock Foreground="#5D564D"
                                    TextWrapping="Wrap"
-                                   Text="Current scaffold supports group-level create, edit, delete, and save. App item ordering is still read-only until drag/drop arrives in the next pass." />
+                                   Text="Current scaffold supports group and item CRUD with anchor-aware ordering. The first application is explicitly treated as [current anchor / Anchor]." />
                     </Border>
                 </Grid>
             </Border>

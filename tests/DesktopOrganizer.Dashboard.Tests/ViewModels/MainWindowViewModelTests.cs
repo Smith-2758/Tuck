@@ -185,6 +185,96 @@ public sealed class MainWindowViewModelTests : IDisposable
         Assert.Equal("Office", reloaded.Groups[0].Name);
     }
 
+    [Fact]
+    public async Task AddItem_appends_shortcut_and_keeps_first_item_as_anchor()
+    {
+        var configStore = new ConfigStore(_configPath);
+        await configStore.SaveAsync(CreateConfig(), CancellationToken.None);
+
+        var viewModel = new MainWindowViewModel(new DashboardConfigService(_configPath));
+        await viewModel.LoadAsync(CancellationToken.None);
+
+        viewModel.AddItem(new ShortcutItemDraft(
+            "PowerPoint",
+            @"C:\Users\Test\Desktop\PowerPoint.lnk",
+            @"C:\Program Files\PowerPoint\powerpnt.exe",
+            string.Empty,
+            @"C:\Program Files\PowerPoint"));
+
+        Assert.Equal(3, viewModel.GroupDetails.Items.Count);
+        Assert.Equal("Excel", viewModel.GroupDetails.Items[0].Name);
+        Assert.True(viewModel.GroupDetails.Items[0].IsAnchor);
+        Assert.Equal("PowerPoint", viewModel.GroupDetails.Items[2].Name);
+        Assert.False(viewModel.GroupDetails.Items[2].IsAnchor);
+    }
+
+    [Fact]
+    public async Task MoveSelectedItemUp_promotes_item_to_anchor_position()
+    {
+        var configStore = new ConfigStore(_configPath);
+        await configStore.SaveAsync(CreateConfig(), CancellationToken.None);
+
+        var viewModel = new MainWindowViewModel(new DashboardConfigService(_configPath));
+        await viewModel.LoadAsync(CancellationToken.None);
+
+        viewModel.SelectedItem = viewModel.GroupDetails.Items[1];
+        viewModel.MoveSelectedItemUp();
+
+        Assert.Equal("Word", viewModel.GroupDetails.Items[0].Name);
+        Assert.True(viewModel.GroupDetails.Items[0].IsAnchor);
+        Assert.Equal("Excel", viewModel.GroupDetails.Items[1].Name);
+        Assert.False(viewModel.GroupDetails.Items[1].IsAnchor);
+    }
+
+    [Fact]
+    public async Task RemoveSelectedItem_deletes_item_and_recomputes_anchor_before_save()
+    {
+        var configStore = new ConfigStore(_configPath);
+        await configStore.SaveAsync(CreateConfig(), CancellationToken.None);
+
+        var viewModel = new MainWindowViewModel(new DashboardConfigService(_configPath));
+        await viewModel.LoadAsync(CancellationToken.None);
+
+        viewModel.SelectedItem = viewModel.GroupDetails.Items[0];
+        viewModel.RemoveSelectedItem();
+
+        Assert.Single(viewModel.GroupDetails.Items);
+        Assert.Equal("Word", viewModel.GroupDetails.Items[0].Name);
+        Assert.True(viewModel.GroupDetails.Items[0].IsAnchor);
+    }
+
+    [Fact]
+    public async Task SaveAsync_persists_item_add_reorder_and_remove_changes_to_json()
+    {
+        var configStore = new ConfigStore(_configPath);
+        await configStore.SaveAsync(CreateConfig(), CancellationToken.None);
+
+        var viewModel = new MainWindowViewModel(new DashboardConfigService(_configPath));
+        await viewModel.LoadAsync(CancellationToken.None);
+
+        viewModel.AddItem(new ShortcutItemDraft(
+            "PowerPoint",
+            @"C:\Users\Test\Desktop\PowerPoint.lnk",
+            @"C:\Program Files\PowerPoint\powerpnt.exe",
+            string.Empty,
+            @"C:\Program Files\PowerPoint"));
+        viewModel.SelectedItem = viewModel.GroupDetails.Items[2];
+        viewModel.MoveSelectedItemUp();
+        viewModel.MoveSelectedItemUp();
+        viewModel.SelectedItem = viewModel.GroupDetails.Items[1];
+        viewModel.RemoveSelectedItem();
+
+        await viewModel.SaveAsync(CancellationToken.None);
+
+        var reloaded = await new ConfigStore(_configPath).LoadAsync(CancellationToken.None);
+        Assert.Equal(2, reloaded.Groups[0].Items.Count);
+        Assert.Equal("PowerPoint", reloaded.Groups[0].Items.OrderBy(item => item.Order).First().Name);
+        Assert.DoesNotContain(reloaded.Groups[0].Items, item => item.Name == "Excel");
+        Assert.Equal(@"C:\Users\Test\Desktop\PowerPoint.lnk", reloaded.Groups[0].DesktopBinding.ManagedAnchorShortcutPath);
+        Assert.Equal("PowerPoint.lnk", reloaded.Groups[0].DesktopBinding.LastKnownAnchorShortcutName);
+        Assert.Equal(@"C:\Program Files\PowerPoint\powerpnt.exe", reloaded.Groups[0].DesktopBinding.LastKnownAnchorTargetPath);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempDirectory))

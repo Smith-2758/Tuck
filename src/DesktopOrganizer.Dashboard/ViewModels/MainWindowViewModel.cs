@@ -1,6 +1,7 @@
 using DesktopOrganizer.Dashboard.Services;
 using DesktopOrganizer.Shared.Configuration;
 using System.Collections.ObjectModel;
+using System.IO;
 
 namespace DesktopOrganizer.Dashboard.ViewModels;
 
@@ -8,6 +9,7 @@ public sealed class MainWindowViewModel : ViewModelBase
 {
     private readonly DashboardConfigService _configService;
     private GroupListItemViewModel? _selectedGroup;
+    private GroupItemViewModel? _selectedItem;
     private GroupDetailsViewModel _groupDetails = GroupDetailsViewModel.Empty;
     private AppConfig? _config;
     private bool _isLoaded;
@@ -38,9 +40,27 @@ public sealed class MainWindowViewModel : ViewModelBase
             CommitSelectedGroupDetails();
             _selectedGroup = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(HasSelectedGroup));
             GroupDetails = value is null ? GroupDetailsViewModel.Empty : BuildGroupDetails(value.Id);
+            SelectedItem = GroupDetails.Items.FirstOrDefault();
         }
     }
+
+    public bool HasSelectedGroup => SelectedGroup is not null;
+
+    public GroupItemViewModel? SelectedItem
+    {
+        get => _selectedItem;
+        set
+        {
+            if (SetProperty(ref _selectedItem, value))
+            {
+                OnPropertyChanged(nameof(HasSelectedItem));
+            }
+        }
+    }
+
+    public bool HasSelectedItem => SelectedItem is not null;
 
     public bool IsLoaded
     {
@@ -154,6 +174,63 @@ public sealed class MainWindowViewModel : ViewModelBase
         await _configService.SaveAsync(_config!, cancellationToken);
     }
 
+    public void AddItem(ShortcutItemDraft draft)
+    {
+        EnsureConfigLoaded();
+
+        if (SelectedGroup is null)
+        {
+            return;
+        }
+
+        var item = new GroupItemViewModel(
+            $"item-{Guid.NewGuid():N}"[..13],
+            draft.Name,
+            draft.TargetPath,
+            draft.ShortcutPath,
+            draft.Arguments,
+            draft.WorkingDirectory,
+            false);
+
+        GroupDetails.Items.Add(item);
+        RefreshItemAnchors();
+        SelectedItem = item;
+        CommitSelectedGroupDetails();
+    }
+
+    public void RemoveSelectedItem()
+    {
+        EnsureConfigLoaded();
+
+        if (SelectedItem is null)
+        {
+            return;
+        }
+
+        var removeIndex = GroupDetails.Items.IndexOf(SelectedItem);
+        if (removeIndex < 0)
+        {
+            return;
+        }
+
+        GroupDetails.Items.RemoveAt(removeIndex);
+        RefreshItemAnchors();
+        SelectedItem = GroupDetails.Items.Count == 0
+            ? null
+            : GroupDetails.Items[Math.Clamp(removeIndex - 1, 0, GroupDetails.Items.Count - 1)];
+        CommitSelectedGroupDetails();
+    }
+
+    public void MoveSelectedItemUp()
+    {
+        MoveSelectedItem(-1);
+    }
+
+    public void MoveSelectedItemDown()
+    {
+        MoveSelectedItem(1);
+    }
+
     private GroupDetailsViewModel BuildGroupDetails(string groupId)
     {
         var group = _config?.Groups.FirstOrDefault(candidate => candidate.Id == groupId);
@@ -168,7 +245,7 @@ public sealed class MainWindowViewModel : ViewModelBase
             .ToArray();
 
         var itemViewModels = orderedItems
-            .Select((item, index) => new GroupItemViewModel(item.Name, item.TargetPath, item.ShortcutPath, index == 0))
+            .Select((item, index) => new GroupItemViewModel(item.Id, item.Name, item.TargetPath, item.ShortcutPath, item.Arguments, item.WorkingDirectory, index == 0))
             .ToArray();
 
         return new GroupDetailsViewModel(group.Id, group.Name, group.ExpandDirection, group.CollapseMode, itemViewModels);
@@ -188,12 +265,83 @@ public sealed class MainWindowViewModel : ViewModelBase
                     Name = GroupDetails.Name,
                     ExpandDirection = GroupDetails.ExpandDirection,
                     CollapseMode = GroupDetails.CollapseMode,
+                    DesktopBinding = BuildDesktopBinding(group.DesktopBinding),
+                    Items = GroupDetails.Items
+                        .Select((item, index) => new ItemConfig(
+                            item.Id,
+                            item.Name,
+                            ItemType.Shortcut,
+                            item.ShortcutPath,
+                            item.TargetPath,
+                            item.Arguments,
+                            item.WorkingDirectory,
+                            IconSource.Shortcut,
+                            true,
+                            index))
+                        .ToArray(),
                 }
                 : group)
             .ToArray();
 
         _config = _config with { Groups = updatedGroups };
         _selectedGroup.Name = GroupDetails.Name;
+    }
+
+    private DesktopBinding BuildDesktopBinding(DesktopBinding currentBinding)
+    {
+        var anchorItem = GroupDetails.Items.FirstOrDefault();
+        if (anchorItem is null)
+        {
+            return currentBinding with
+            {
+                ManagedAnchorShortcutPath = null,
+                LastKnownAnchorShortcutName = null,
+                LastKnownAnchorTargetPath = null,
+            };
+        }
+
+        return currentBinding with
+        {
+            ManagedAnchorShortcutPath = anchorItem.ShortcutPath,
+            LastKnownAnchorShortcutName = string.IsNullOrWhiteSpace(anchorItem.ShortcutPath)
+                ? null
+                : Path.GetFileName(anchorItem.ShortcutPath),
+            LastKnownAnchorTargetPath = anchorItem.TargetPath,
+        };
+    }
+
+    private void MoveSelectedItem(int delta)
+    {
+        EnsureConfigLoaded();
+
+        if (SelectedItem is null)
+        {
+            return;
+        }
+
+        var currentIndex = GroupDetails.Items.IndexOf(SelectedItem);
+        if (currentIndex < 0)
+        {
+            return;
+        }
+
+        var targetIndex = currentIndex + delta;
+        if (targetIndex < 0 || targetIndex >= GroupDetails.Items.Count)
+        {
+            return;
+        }
+
+        GroupDetails.Items.Move(currentIndex, targetIndex);
+        RefreshItemAnchors();
+        CommitSelectedGroupDetails();
+    }
+
+    private void RefreshItemAnchors()
+    {
+        for (var index = 0; index < GroupDetails.Items.Count; index++)
+        {
+            GroupDetails.Items[index].IsAnchor = index == 0;
+        }
     }
 
     private void EnsureConfigLoaded()

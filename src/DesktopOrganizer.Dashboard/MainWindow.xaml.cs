@@ -1,5 +1,6 @@
 ﻿using DesktopOrganizer.Dashboard.Services;
 using DesktopOrganizer.Dashboard.ViewModels;
+using Microsoft.Win32;
 using System.Windows;
 
 namespace DesktopOrganizer.Dashboard;
@@ -7,6 +8,7 @@ namespace DesktopOrganizer.Dashboard;
 public partial class MainWindow : Window
 {
     private readonly MainWindowViewModel _viewModel;
+    private readonly ShortcutMetadataResolver _shortcutMetadataResolver = new();
 
     public MainWindow()
     {
@@ -64,6 +66,68 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             MessageBox.Show(this, ex.Message, "Dashboard Save Failed", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void AddItem_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var dialog = new OpenFileDialog
+            {
+                Filter = "Shortcut files (*.lnk)|*.lnk",
+                Multiselect = false,
+                CheckFileExists = true,
+                Title = "Select shortcut to add",
+            };
+
+            if (dialog.ShowDialog(this) != true)
+            {
+                return;
+            }
+
+            var draft = _shortcutMetadataResolver.Resolve(dialog.FileName);
+            _viewModel.AddItem(draft);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Add Shortcut Failed", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void RemoveItem_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            _viewModel.RemoveSelectedItem();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Remove Item Failed", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void MoveItemUp_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            _viewModel.MoveSelectedItemUp();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Reorder Item Failed", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void MoveItemDown_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            _viewModel.MoveSelectedItemDown();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Reorder Item Failed", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 }
