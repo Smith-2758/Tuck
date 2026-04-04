@@ -4,7 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="Desktop Organizer Dashboard"
+        Title="Desktop Organizer 控制面板"
         Width="1180"
         Height="760"
         MinWidth="980"
@@ -51,7 +51,7 @@
                                Text="Desktop Organizer" />
                     <TextBlock Margin="0,6,0,0"
                                Foreground="#CDC6B8"
-                               Text="Dashboard scaffold for JSON-backed group management" />
+                               Text="基于 JSON 配置的分组管理面板" />
                 </StackPanel>
 
                 <Border DockPanel.Dock="Right"
@@ -61,7 +61,7 @@
                         CornerRadius="999">
                     <TextBlock Foreground="White"
                                FontWeight="SemiBold"
-                               Text="Editable scaffold" />
+                               Text="可编辑原型" />
                 </Border>
             </DockPanel>
         </Border>
@@ -76,10 +76,10 @@
             <Border Grid.Column="0" Style="{StaticResource SectionCardStyle}">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top" Margin="0,0,0,16">
-                        <TextBlock Style="{StaticResource SectionTitleStyle}" Text="Group List" />
+                        <TextBlock Style="{StaticResource SectionTitleStyle}" Text="分组列表" />
                         <TextBlock Margin="0,6,0,0"
                                    Foreground="{StaticResource MutedBrush}"
-                                   Text="Select a group to inspect its current JSON-backed settings." />
+                                   Text="选择一个分组，查看它当前的 JSON 配置内容。" />
                     </StackPanel>
 
                     <ListBox ItemsSource="{Binding Groups}"
@@ -134,10 +134,10 @@
 
                     <DockPanel Grid.Row="0" Margin="0,0,0,18">
                         <StackPanel DockPanel.Dock="Left">
-                            <TextBlock Style="{StaticResource SectionTitleStyle}" Text="Group Details" />
+                            <TextBlock Style="{StaticResource SectionTitleStyle}" Text="分组详情" />
                             <TextBlock Margin="0,6,0,0"
                                        Foreground="{StaticResource MutedBrush}"
-                                       Text="This scaffold now supports basic group create, edit, delete, and save flows." />
+                                       Text="当前界面已经支持分组的创建、编辑、删除与保存。" />
                         </StackPanel>
 
                         <StackPanel DockPanel.Dock="Right"
@@ -150,7 +150,7 @@
                                     Background="#F7F4ED"
                                     BorderBrush="#DED6CA"
                                     BorderThickness="1"
-                                    Content="New Group" />
+                                    Content="新建分组" />
                             <Button Margin="0,0,10,0"
                                     Padding="14,8"
                                     Click="DeleteGroup_Click"
@@ -158,7 +158,7 @@
                                     Background="#F7F4ED"
                                     BorderBrush="#DED6CA"
                                     BorderThickness="1"
-                                    Content="Delete Group" />
+                                    Content="删除分组" />
                             <Button Padding="16,8"
                                     Click="SaveChanges_Click"
                                     IsEnabled="{Binding IsLoaded}"
@@ -166,7 +166,7 @@
                                     Foreground="White"
                                     BorderBrush="{StaticResource AccentBrush}"
                                     BorderThickness="1"
-                                    Content="Save Changes" />
+                                    Content="保存更改" />
                         </StackPanel>
                     </DockPanel>
 
@@ -178,7 +178,7 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0">
-                            <TextBlock Foreground="{StaticResource MutedBrush}" Text="Group Name" />
+                            <TextBlock Foreground="{StaticResource MutedBrush}" Text="分组名称" />
                             <TextBox Margin="0,8,0,0"
                                      Padding="12,10"
                                      Background="#F7F4ED"
@@ -189,7 +189,7 @@
                         </StackPanel>
 
                         <StackPanel Grid.Column="2">
-                            <TextBlock Foreground="{StaticResource MutedBrush}" Text="Config File" />
+                            <TextBlock Foreground="{StaticResource MutedBrush}" Text="配置文件" />
                              <TextBox Margin="0,8,0,0"
                                       Padding="12,10"
                                       Background="#F7F4ED"
@@ -208,7 +208,7 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0">
-                            <TextBlock Foreground="{StaticResource MutedBrush}" Text="Expand Direction" />
+                            <TextBlock Foreground="{StaticResource MutedBrush}" Text="展开方向" />
                             <ComboBox Margin="0,8,0,0"
                                       Padding="10,6"
                                       Background="#F7F4ED"
@@ -220,7 +220,7 @@
                         </StackPanel>
 
                         <StackPanel Grid.Column="2">
-                            <TextBlock Foreground="{StaticResource MutedBrush}" Text="Collapse Mode" />
+                            <TextBlock Foreground="{StaticResource MutedBrush}" Text="收起模式" />
                             <ComboBox Margin="0,8,0,0"
                                       Padding="10,6"
                                       Background="#F7F4ED"
@@ -237,7 +237,7 @@
                             <TextBlock FontSize="16"
                                        FontWeight="SemiBold"
                                        Foreground="#1F1C18"
-                                       Text="Applications" />
+                                       Text="应用列表" />
                             <StackPanel DockPanel.Dock="Right"
                                         Orientation="Horizontal"
                                         HorizontalAlignment="Right">
@@ -248,7 +248,7 @@
                                         Background="#F7F4ED"
                                         BorderBrush="#DED6CA"
                                         BorderThickness="1"
-                                        Content="Add Shortcut" />
+                                        Content="添加快捷方式" />
                                 <Button Margin="0,0,10,0"
                                         Padding="12,7"
                                         Click="MoveItemUp_Click"
@@ -256,7 +256,7 @@
                                         Background="#F7F4ED"
                                         BorderBrush="#DED6CA"
                                         BorderThickness="1"
-                                        Content="Move Up" />
+                                        Content="上移" />
                                 <Button Margin="0,0,10,0"
                                         Padding="12,7"
                                         Click="MoveItemDown_Click"
@@ -264,20 +264,20 @@
                                         Background="#F7F4ED"
                                         BorderBrush="#DED6CA"
                                         BorderThickness="1"
-                                        Content="Move Down" />
+                                        Content="下移" />
                                 <Button Padding="12,7"
                                         Click="RemoveItem_Click"
                                         IsEnabled="{Binding HasSelectedItem}"
                                         Background="#F7F4ED"
                                         BorderBrush="#DED6CA"
                                         BorderThickness="1"
-                                        Content="Remove" />
+                                        Content="移除" />
                             </StackPanel>
                         </DockPanel>
 
                         <TextBlock Margin="0,0,0,12"
                                    Foreground="{StaticResource MutedBrush}"
-                                   Text="Sorting controls define priority: item #1 is the live anchor used by Core." />
+                                   Text="排序决定优先级：第 1 项就是当前由 Core 使用的锚点。" />
 
                         <ListBox ItemsSource="{Binding GroupDetails.Items}"
                                  SelectedItem="{Binding SelectedItem}"
@@ -309,7 +309,7 @@
                                                 <TextBlock Foreground="White"
                                                            FontSize="11"
                                                            FontWeight="SemiBold"
-                                                           Text="[current anchor]" />
+                                                           Text="[当前锚点]" />
                                             </Border>
 
                                             <StackPanel>
@@ -338,7 +338,7 @@
                             Background="#EEE7DA">
                         <TextBlock Foreground="#5D564D"
                                    TextWrapping="Wrap"
-                                   Text="Current scaffold supports group and item CRUD with anchor-aware ordering. The first application is explicitly treated as [current anchor / Anchor]." />
+                                   Text="当前界面已支持分组与应用项的增删改查，并支持锚点优先排序。列表中的第一个应用会被明确视为[当前锚点]。" />
                     </Border>
                 </Grid>
             </Border>

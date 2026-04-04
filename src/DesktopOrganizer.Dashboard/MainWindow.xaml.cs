@@ -28,7 +28,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "Dashboard Config Load Failed", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, ex.Message, "Desktop Organizer 配置加载失败", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -40,7 +40,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "Dashboard Action Failed", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, ex.Message, "Desktop Organizer 操作失败", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -52,7 +52,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "Dashboard Action Failed", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, ex.Message, "Desktop Organizer 操作失败", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -61,11 +61,11 @@ public partial class MainWindow : Window
         try
         {
             await _viewModel.SaveAsync(CancellationToken.None);
-            MessageBox.Show(this, "Configuration saved.", "Dashboard", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, "配置已保存。", "Desktop Organizer", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "Dashboard Save Failed", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, ex.Message, "Desktop Organizer 保存失败", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -75,10 +75,10 @@ public partial class MainWindow : Window
         {
             var dialog = new OpenFileDialog
             {
-                Filter = "Shortcut files (*.lnk)|*.lnk",
+                Filter = "快捷方式文件 (*.lnk)|*.lnk",
                 Multiselect = false,
                 CheckFileExists = true,
-                Title = "Select shortcut to add",
+                Title = "选择要添加的快捷方式",
             };
 
             if (dialog.ShowDialog(this) != true)
@@ -91,7 +91,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "Add Shortcut Failed", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, ex.Message, "添加快捷方式失败", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -103,7 +103,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "Remove Item Failed", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, ex.Message, "移除应用失败", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -115,7 +115,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "Reorder Item Failed", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, ex.Message, "应用排序失败", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -127,7 +127,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "Reorder Item Failed", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, ex.Message, "应用排序失败", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 }
