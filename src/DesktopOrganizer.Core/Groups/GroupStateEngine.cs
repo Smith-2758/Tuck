@@ -2,6 +2,21 @@ namespace DesktopOrganizer.Core.Groups;
 
 public sealed class GroupStateEngine
 {
+    public GroupVisualState ApplyWheelDelta(GroupSession session, int delta)
+    {
+        if (delta < 0)
+        {
+            return BeginExpand(session);
+        }
+
+        if (delta > 0 && session.CollapseMode == DesktopOrganizer.Shared.Configuration.CollapseMode.ManualByWheel)
+        {
+            session.VisualState = GroupVisualState.Idle;
+        }
+
+        return session.VisualState;
+    }
+
     public GroupVisualState BeginExpand(GroupSession session)
     {
         session.VisualState = GroupVisualState.Expanded;
@@ -26,17 +41,9 @@ public sealed class GroupStateEngine
 
     public GroupVisualState ToggleByWheel(GroupSession session)
     {
-        if (session.VisualState == GroupVisualState.Expanded
-            && session.CollapseMode != DesktopOrganizer.Shared.Configuration.CollapseMode.ManualByWheel)
-        {
-            return session.VisualState;
-        }
-
-        session.VisualState = session.VisualState == GroupVisualState.Expanded
-            ? GroupVisualState.Idle
-            : GroupVisualState.Expanded;
-
-        return session.VisualState;
+        return session.VisualState == GroupVisualState.Expanded
+            ? ApplyWheelDelta(session, 120)
+            : ApplyWheelDelta(session, -120);
     }
 
     public void HandleLaunch(GroupSession session, bool collapseAfterLaunch)

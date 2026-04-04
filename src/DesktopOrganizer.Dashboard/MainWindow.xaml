@@ -153,6 +153,7 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
@@ -252,12 +253,24 @@
                                       BorderBrush="#DED6CA"
                                       BorderThickness="1"
                                       IsEnabled="{Binding IsLoaded}"
-                                      ItemsSource="{Binding CollapseModeOptions}"
-                                      SelectedItem="{Binding GroupDetails.CollapseMode}" />
+                                       ItemsSource="{Binding CollapseModeOptions}"
+                                       SelectedItem="{Binding GroupDetails.CollapseMode}" />
                         </StackPanel>
                     </Grid>
 
-                    <Grid Grid.Row="3">
+                    <Border Grid.Row="3"
+                            Margin="0,0,0,18"
+                            Padding="14,12"
+                            CornerRadius="14"
+                            Background="#F7F4ED"
+                            BorderBrush="#E3DED4"
+                            BorderThickness="1">
+                        <CheckBox IsChecked="{Binding ShowExpandedAppNames}"
+                                  IsEnabled="{Binding IsLoaded}"
+                                  Content="显示展开应用名称" />
+                    </Border>
+
+                    <Grid Grid.Row="4">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
@@ -394,7 +407,7 @@
                         </ListBox>
                     </Grid>
 
-                    <Border Grid.Row="4"
+                    <Border Grid.Row="5"
                             Margin="0,18,0,0"
                             Padding="14,12"
                             CornerRadius="14"

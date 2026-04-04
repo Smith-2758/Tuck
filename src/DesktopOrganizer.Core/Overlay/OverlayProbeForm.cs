@@ -18,7 +18,6 @@ public sealed class OverlayProbeForm : Form, IOverlayWindow
     private readonly IOverlayRenderer _renderer;
     private readonly IOverlayHitZonePolicy _hitZonePolicy;
 
-    private readonly System.Windows.Forms.Timer _closeTimer;
     private readonly System.Windows.Forms.Timer _animationTimer;
     private IReadOnlyList<OverlayDisplayItem> _displayItems = Array.Empty<OverlayDisplayItem>();
     private Bitmap? _previewBitmap;
@@ -72,8 +71,6 @@ public sealed class OverlayProbeForm : Form, IOverlayWindow
         SetItems(items);
         ApplyScene(anchorCenter, scene, resetAnimation: true);
 
-        _closeTimer = new System.Windows.Forms.Timer { Interval = 1500 };
-        _closeTimer.Tick += (_, _) => Close();
     }
 
     protected override CreateParams CreateParams
@@ -97,7 +94,6 @@ public sealed class OverlayProbeForm : Form, IOverlayWindow
         ApplyLayeredSurface();
         _lastAnimationTick = DateTimeOffset.UtcNow;
         _animationTimer.Start();
-        _closeTimer.Start();
     }
 
     public void SetItems(IReadOnlyList<OverlayDisplayItem> items)
@@ -119,10 +115,18 @@ public sealed class OverlayProbeForm : Form, IOverlayWindow
     public void UpdateScene(Point anchorCenter, OverlayScene scene)
     {
         _isCollapsing = false;
-        _closeTimer.Stop();
-        _closeTimer.Start();
         _animationTimer.Start();
         ApplyScene(anchorCenter, scene, resetAnimation: false);
+    }
+
+    public bool ContainsScreenPoint(Point screenPoint)
+    {
+        if (IsDisposed)
+        {
+            return false;
+        }
+
+        return _hitZonePolicy.ContainsVisiblePoint(_frame, PointToClient(screenPoint));
     }
 
     public void BeginCollapse()
@@ -134,7 +138,6 @@ public sealed class OverlayProbeForm : Form, IOverlayWindow
 
         _isCollapsing = true;
         _lastAnimationTick = DateTimeOffset.UtcNow;
-        _closeTimer.Stop();
 
         if (_animationProgress <= 0f)
         {
@@ -185,7 +188,6 @@ public sealed class OverlayProbeForm : Form, IOverlayWindow
         if (disposing)
         {
             _animationTimer.Dispose();
-            _closeTimer.Dispose();
             _previewBitmap?.Dispose();
         }
 

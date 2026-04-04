@@ -14,6 +14,8 @@ public interface IOverlayController : IDisposable
 
     void Update(Point anchorCenter, Rectangle anchorBounds, OverlayDirection direction, IReadOnlyList<OverlayDisplayItem> items);
 
+    bool ContainsScreenPoint(Point screenPoint);
+
     void SavePreview(string outputPath);
 
     void Hide();

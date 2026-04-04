@@ -16,7 +16,9 @@ public sealed class MainWindowViewModel : ViewModelBase
     private AppConfig? _config;
     private bool _isLoaded;
     private bool _hasPendingChanges;
+    private bool _showExpandedAppNames;
     private GroupDetailsViewModel? _trackedGroupDetails;
+    private bool _isLoadingGlobalSettings;
 
     public MainWindowViewModel(DashboardConfigService configService, IShortcutIconResolver? shortcutIconResolver = null)
     {
@@ -66,6 +68,20 @@ public sealed class MainWindowViewModel : ViewModelBase
         private set => SetProperty(ref _hasPendingChanges, value);
     }
 
+    public bool ShowExpandedAppNames
+    {
+        get => _showExpandedAppNames;
+        set
+        {
+            if (!SetProperty(ref _showExpandedAppNames, value) || _isLoadingGlobalSettings)
+            {
+                return;
+            }
+
+            HasPendingChanges = true;
+        }
+    }
+
     public GroupDetailsViewModel GroupDetails
     {
         get => _groupDetails;
@@ -77,13 +93,23 @@ public sealed class MainWindowViewModel : ViewModelBase
         var selectedGroupId = _selectedGroup?.Id;
         var selectedItemId = _selectedItem?.Id;
         var pendingGroupDetails = CapturePendingSelectedGroupDetails();
-        var hadPendingChanges = pendingGroupDetails is not null;
+        var pendingGlobalSettings = CapturePendingGlobalSettings();
+        var hadPendingChanges = pendingGroupDetails is not null || pendingGlobalSettings is not null;
 
         _config = await _configService.LoadAsync(cancellationToken);
         if (pendingGroupDetails is not null)
         {
             _config = ApplyPendingGroupDetails(_config, pendingGroupDetails);
         }
+
+        if (pendingGlobalSettings is not null)
+        {
+            _config = ApplyPendingGlobalSettings(_config, pendingGlobalSettings);
+        }
+
+        _isLoadingGlobalSettings = true;
+        ShowExpandedAppNames = _config.GlobalSettings.ShowExpandedAppNames;
+        _isLoadingGlobalSettings = false;
 
         _selectedGroup = null;
         GroupDetails = GroupDetailsViewModel.Empty;
@@ -188,6 +214,13 @@ public sealed class MainWindowViewModel : ViewModelBase
     {
         EnsureConfigLoaded();
         CommitSelectedGroupDetails();
+        _config = _config! with
+        {
+            GlobalSettings = _config.GlobalSettings with
+            {
+                ShowExpandedAppNames = ShowExpandedAppNames,
+            },
+        };
         await _configService.SaveAsync(_config!, cancellationToken);
         HasPendingChanges = false;
     }
@@ -441,6 +474,16 @@ public sealed class MainWindowViewModel : ViewModelBase
         return false;
     }
 
+    private PendingGlobalSettings? CapturePendingGlobalSettings()
+    {
+        if (_config is null || _config.GlobalSettings.ShowExpandedAppNames == ShowExpandedAppNames)
+        {
+            return null;
+        }
+
+        return new PendingGlobalSettings(ShowExpandedAppNames);
+    }
+
     private static AppConfig ApplyPendingGroupDetails(AppConfig config, PendingGroupDetails pendingGroupDetails)
     {
         return config with
@@ -469,6 +512,17 @@ public sealed class MainWindowViewModel : ViewModelBase
                             .ToArray(),
                     })
                 .ToArray(),
+        };
+    }
+
+    private static AppConfig ApplyPendingGlobalSettings(AppConfig config, PendingGlobalSettings pendingGlobalSettings)
+    {
+        return config with
+        {
+            GlobalSettings = config.GlobalSettings with
+            {
+                ShowExpandedAppNames = pendingGlobalSettings.ShowExpandedAppNames,
+            },
         };
     }
 
@@ -587,6 +641,8 @@ public sealed class MainWindowViewModel : ViewModelBase
         ExpandDirection ExpandDirection,
         CollapseMode CollapseMode,
         IReadOnlyList<PendingGroupItem> Items);
+
+    private sealed record PendingGlobalSettings(bool ShowExpandedAppNames);
 
     private sealed record PendingGroupItem(
         string Id,

@@ -16,6 +16,8 @@ public interface IOverlayWindow : IDisposable
 
     void UpdateScene(Point anchorCenter, OverlayScene scene);
 
+    bool ContainsScreenPoint(Point screenPoint);
+
     void SavePreview(string outputPath);
 
     void BeginCollapse();

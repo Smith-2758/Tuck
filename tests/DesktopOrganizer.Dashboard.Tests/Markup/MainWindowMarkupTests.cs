@@ -45,4 +45,18 @@ public sealed class MainWindowMarkupTests
 
         Assert.True(hasAnchorIconBinding, "The group list should show the current anchor icon for each group.");
     }
+
+    [Fact]
+    public async Task MainWindow_includes_show_expanded_app_names_toggle()
+    {
+        var markupPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "DesktopOrganizer.Dashboard", "MainWindow.xaml"));
+        var markup = await File.ReadAllTextAsync(markupPath, CancellationToken.None);
+
+        var hasToggleBinding = Regex.IsMatch(
+            markup,
+            @"IsChecked=""{Binding ShowExpandedAppNames}""",
+            RegexOptions.CultureInvariant);
+
+        Assert.True(hasToggleBinding, "The dashboard should expose a toggle for showing expanded app names.");
+    }
 }

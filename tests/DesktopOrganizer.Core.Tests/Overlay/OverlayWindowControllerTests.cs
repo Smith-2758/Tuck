@@ -119,6 +119,18 @@ public sealed class OverlayWindowControllerTests
     }
 
     [Fact]
+    public void ContainsScreenPoint_delegates_to_visible_window()
+    {
+        var fakeWindow = new FakeOverlayWindow { ContainsScreenPointResult = true };
+        var items = new[] { new OverlayDisplayItem("Word", null) };
+        var controller = new OverlayWindowController((anchorCenter, direction, overlayItems, anchorBounds) => fakeWindow);
+
+        controller.Show(new Point(320, 240), new Rectangle(0, 0, 64, 64), OverlayDirection.Right, items);
+
+        Assert.True(controller.ContainsScreenPoint(new Point(400, 240)));
+    }
+
+    [Fact]
     public void Close_event_is_relayed_when_window_closes()
     {
         var fakeWindow = new FakeOverlayWindow();
@@ -153,6 +165,8 @@ public sealed class OverlayWindowControllerTests
 
         public int UpdateSceneCallCount { get; private set; }
 
+        public bool ContainsScreenPointResult { get; set; }
+
         public void Show()
         {
         }
@@ -167,6 +181,11 @@ public sealed class OverlayWindowControllerTests
             UpdateSceneCallCount++;
             LastAnchorCenter = anchorCenter;
             LastScene = scene;
+        }
+
+        public bool ContainsScreenPoint(Point screenPoint)
+        {
+            return ContainsScreenPointResult;
         }
 
         public void SavePreview(string outputPath)

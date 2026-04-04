@@ -153,6 +153,71 @@ public sealed class CoreHostHotReloadTests : IDisposable
     }
 
     [Fact]
+    public void BuildOverlayDisplayItems_hides_labels_when_global_setting_is_disabled()
+    {
+        using var host = new CoreHost(new CoreRuntimeOptions(CoreRuntimeMode.M0Demo), TextWriter.Null);
+        var config = CreateConfig(ExpandDirection.Right, _tempDirectory,
+            [
+                CreateItem("Word", "Word.lnk", @"C:\Apps\Word.exe", 0),
+                CreateItem("Excel", "Excel.lnk", @"C:\Apps\Excel.exe", 1)
+            ]);
+        config = config with
+        {
+            GlobalSettings = config.GlobalSettings with { ShowExpandedAppNames = false }
+        };
+        var runtime = GroupSessionFactory.CreateFirstEnabled(config);
+        Assert.NotNull(runtime);
+
+        SetField(host, "_activeConfig", config);
+        SetField(host, "_configuredRuntime", runtime);
+
+        var overlayItems = (IReadOnlyList<OverlayDisplayItem>)InvokeNonPublic(host, "BuildOverlayDisplayItems")!;
+
+        Assert.Single(overlayItems);
+        Assert.Equal(string.Empty, overlayItems[0].Label);
+    }
+
+    [Fact]
+    public void ShouldKeepAutoOverlayVisible_returns_true_when_cursor_is_over_anchor_hit()
+    {
+        using var host = new CoreHost(new CoreRuntimeOptions(CoreRuntimeMode.M0Demo), TextWriter.Null);
+        var config = CreateConfig(ExpandDirection.Right, _tempDirectory,
+            [
+                CreateItem("Word", "Word.lnk", @"C:\Apps\Word.exe", 0),
+                CreateItem("Excel", "Excel.lnk", @"C:\Apps\Excel.exe", 1)
+            ]);
+        var runtime = GroupSessionFactory.CreateFirstEnabled(config);
+        Assert.NotNull(runtime);
+
+        SetField(host, "_configuredRuntime", runtime);
+        SetField(host, "_overlayController", new FakeOverlayController { IsVisibleResult = true, ContainsScreenPointResult = false });
+
+        var keepVisible = (bool)InvokeNonPublic(host, "ShouldKeepAutoOverlayVisible", new Point(20, 20), new DesktopIconSnapshot("Word", "Word", 0, 0, 32, 32))!;
+
+        Assert.True(keepVisible);
+    }
+
+    [Fact]
+    public void ShouldKeepAutoOverlayVisible_returns_true_when_cursor_is_over_overlay_region()
+    {
+        using var host = new CoreHost(new CoreRuntimeOptions(CoreRuntimeMode.M0Demo), TextWriter.Null);
+        var config = CreateConfig(ExpandDirection.Right, _tempDirectory,
+            [
+                CreateItem("Word", "Word.lnk", @"C:\Apps\Word.exe", 0),
+                CreateItem("Excel", "Excel.lnk", @"C:\Apps\Excel.exe", 1)
+            ]);
+        var runtime = GroupSessionFactory.CreateFirstEnabled(config);
+        Assert.NotNull(runtime);
+
+        SetField(host, "_configuredRuntime", runtime);
+        SetField(host, "_overlayController", new FakeOverlayController { IsVisibleResult = true, ContainsScreenPointResult = true });
+
+        var keepVisible = (bool)InvokeNonPublic(host, "ShouldKeepAutoOverlayVisible", new Point(240, 40), null)!;
+
+        Assert.True(keepVisible);
+    }
+
+    [Fact]
     public void ResolveLaunchTargetForChildIndex_skips_anchor_item()
     {
         using var host = new CoreHost(new CoreRuntimeOptions(CoreRuntimeMode.M0Demo), TextWriter.Null);
@@ -257,7 +322,7 @@ public sealed class CoreHostHotReloadTests : IDisposable
         return new AppConfig(
             "1.0.0",
             "1.0.0",
-            new GlobalSettings(true, true, 180, 24, LogLevel.Info, CollapseMode.AutoOnLeaveOrBlankClick, ExpandDirection.Right),
+            new GlobalSettings(true, true, 180, 24, LogLevel.Info, CollapseMode.AutoOnLeaveOrBlankClick, ExpandDirection.Right, true),
             [
                 new GroupConfig(
                     "grp-office",
@@ -312,7 +377,11 @@ public sealed class CoreHostHotReloadTests : IDisposable
             remove { }
         }
 
-        public bool IsVisible => true;
+        public bool IsVisibleResult { get; set; } = true;
+
+        public bool ContainsScreenPointResult { get; set; }
+
+        public bool IsVisible => IsVisibleResult;
 
         public int UpdateCallCount { get; private set; }
 
@@ -339,6 +408,11 @@ public sealed class CoreHostHotReloadTests : IDisposable
 
         public void SavePreview(string outputPath)
         {
+        }
+
+        public bool ContainsScreenPoint(Point screenPoint)
+        {
+            return ContainsScreenPointResult;
         }
 
         public void Hide()

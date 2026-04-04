@@ -63,6 +63,11 @@ public sealed class OverlayWindowController : IOverlayController
         RecordState(anchorCenter, anchorBounds, direction, items);
     }
 
+    public bool ContainsScreenPoint(Point screenPoint)
+    {
+        return IsVisible && _form!.ContainsScreenPoint(screenPoint);
+    }
+
     public void SavePreview(string outputPath)
     {
         if (!IsVisible)

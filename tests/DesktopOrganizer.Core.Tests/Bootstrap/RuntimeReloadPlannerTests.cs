@@ -62,12 +62,25 @@ public sealed class RuntimeReloadPlannerTests
         Assert.Equal(RuntimeOverlayAction.None, plan.OverlayAction);
     }
 
-    private static LoadedConfiguredState CreateState(string groupId, string desktopFolder, ExpandDirection direction, IReadOnlyList<ItemConfig> items)
+    [Fact]
+    public void CreatePlan_refreshes_visible_overlay_when_label_visibility_setting_changes()
+    {
+        var currentState = CreateState("grp-office", @"C:\Users\Test\Desktop", ExpandDirection.Right, [CreateItem("Word", 0), CreateItem("Excel", 1)], showExpandedAppNames: false);
+        var nextState = CreateState("grp-office", @"C:\Users\Test\Desktop", ExpandDirection.Right, [CreateItem("Word", 0), CreateItem("Excel", 1)], showExpandedAppNames: true);
+
+        var plan = RuntimeReloadPlanner.CreatePlan(currentState, nextState, overlayIsVisible: true);
+
+        Assert.Equal(RuntimeOverlayAction.RefreshVisibleOverlay, plan.OverlayAction);
+        Assert.Single(plan.OverlayItems);
+        Assert.Equal("Excel", plan.OverlayItems[0].Label);
+    }
+
+    private static LoadedConfiguredState CreateState(string groupId, string desktopFolder, ExpandDirection direction, IReadOnlyList<ItemConfig> items, bool showExpandedAppNames = true)
     {
         var config = new AppConfig(
             "1.0.0",
             "1.0.0",
-            new GlobalSettings(true, true, 180, 24, LogLevel.Info, CollapseMode.AutoOnLeaveOrBlankClick, ExpandDirection.Right),
+            new GlobalSettings(true, true, 180, 24, LogLevel.Info, CollapseMode.AutoOnLeaveOrBlankClick, ExpandDirection.Right, showExpandedAppNames),
             [
                 new GroupConfig(
                     groupId,

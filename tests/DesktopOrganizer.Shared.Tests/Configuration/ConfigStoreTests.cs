@@ -79,6 +79,24 @@ public sealed class ConfigStoreTests : IDisposable
         Assert.Equal(DateTimeOffset.Parse("2026-04-03T13:05:00+00:00"), loadedConfig.Groups[0].RuntimeState.AnchorSuppressedAt);
     }
 
+    [Fact]
+    public async Task SaveAsync_round_trips_show_expanded_app_names_setting()
+    {
+        var configStore = new ConfigStore(_configPath);
+        var config = CreateConfig() with
+        {
+            GlobalSettings = CreateConfig().GlobalSettings with
+            {
+                ShowExpandedAppNames = true,
+            },
+        };
+
+        await configStore.SaveAsync(config, CancellationToken.None);
+        var loadedConfig = await configStore.LoadAsync(CancellationToken.None);
+
+        Assert.True(loadedConfig.GlobalSettings.ShowExpandedAppNames);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempDirectory))
@@ -92,7 +110,7 @@ public sealed class ConfigStoreTests : IDisposable
         return new AppConfig(
             "1.0.0",
             "1.0.0",
-            new GlobalSettings(true, true, 180, 72, LogLevel.Info, CollapseMode.AutoOnLeaveOrBlankClick, ExpandDirection.Right),
+            new GlobalSettings(true, true, 180, 72, LogLevel.Info, CollapseMode.AutoOnLeaveOrBlankClick, ExpandDirection.Right, false),
             [
                 new GroupConfig(
                     "grp-office",

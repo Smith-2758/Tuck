@@ -94,4 +94,21 @@ public sealed class OverlayHitZonePolicyTests
         Assert.Equal(OverlayInteractionZone.Transparent, result.Zone);
         Assert.Null(result.ChildIndex);
     }
+
+    [Fact]
+    public void ContainsVisiblePoint_returns_true_for_label_region_when_label_is_visible()
+    {
+        var frame = new OverlayRenderFrame(
+            new Rectangle(16, 16, 64, 64),
+            [new OverlayRenderItem(new Rectangle(104, 16, 64, 64), "Word", null, new Rectangle(96, 16, 80, 92))],
+            new Size(220, 120),
+            1f,
+            true,
+            true);
+        var policy = new OverlayHitZonePolicy();
+
+        var containsVisiblePoint = policy.ContainsVisiblePoint(frame, new Point(120, 96));
+
+        Assert.True(containsVisiblePoint);
+    }
 }

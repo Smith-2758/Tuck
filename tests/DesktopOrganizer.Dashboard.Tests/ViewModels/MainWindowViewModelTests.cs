@@ -144,6 +144,64 @@ public sealed class MainWindowViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task LoadAsync_reads_show_expanded_app_names_setting()
+    {
+        var configStore = new ConfigStore(_configPath);
+        await configStore.SaveAsync(CreateConfig() with
+        {
+            GlobalSettings = CreateConfig().GlobalSettings with { ShowExpandedAppNames = true }
+        }, CancellationToken.None);
+
+        var service = new DashboardConfigService(_configPath);
+        var viewModel = new MainWindowViewModel(service);
+
+        await viewModel.LoadAsync(CancellationToken.None);
+
+        Assert.True(viewModel.ShowExpandedAppNames);
+    }
+
+    [Fact]
+    public async Task SaveAsync_persists_show_expanded_app_names_setting()
+    {
+        var configStore = new ConfigStore(_configPath);
+        await configStore.SaveAsync(CreateConfig(), CancellationToken.None);
+
+        var service = new DashboardConfigService(_configPath);
+        var viewModel = new MainWindowViewModel(service);
+
+        await viewModel.LoadAsync(CancellationToken.None);
+        viewModel.ShowExpandedAppNames = true;
+        await viewModel.SaveAsync(CancellationToken.None);
+
+        var reloaded = await new ConfigStore(_configPath).LoadAsync(CancellationToken.None);
+        Assert.True(reloaded.GlobalSettings.ShowExpandedAppNames);
+    }
+
+    [Fact]
+    public async Task LoadAsync_preserves_pending_show_expanded_app_names_change_after_external_reload()
+    {
+        var configStore = new ConfigStore(_configPath);
+        await configStore.SaveAsync(CreateConfig(), CancellationToken.None);
+
+        var service = new DashboardConfigService(_configPath);
+        var viewModel = new MainWindowViewModel(service);
+
+        await viewModel.LoadAsync(CancellationToken.None);
+        viewModel.ShowExpandedAppNames = true;
+
+        await configStore.SaveAsync(CreateConfig() with
+        {
+            Groups = CreateConfig().Groups.Select(group => group.Id == "grp-office" ? group with { Name = "Office Reloaded" } : group).ToArray()
+        }, CancellationToken.None);
+
+        await viewModel.LoadAsync(CancellationToken.None);
+
+        Assert.True(viewModel.ShowExpandedAppNames);
+        Assert.True(viewModel.HasPendingChanges);
+        Assert.Equal("Office Reloaded", viewModel.GroupDetails.Name);
+    }
+
+    [Fact]
     public async Task SaveAsync_preserves_pending_edits_after_switching_selected_group()
     {
         var configStore = new ConfigStore(_configPath);
@@ -424,7 +482,7 @@ public sealed class MainWindowViewModelTests : IDisposable
         return new AppConfig(
             "1.0.0",
             "1.0.0",
-            new GlobalSettings(true, true, 180, 24, LogLevel.Info, CollapseMode.AutoOnLeaveOrBlankClick, ExpandDirection.Right),
+            new GlobalSettings(true, true, 180, 24, LogLevel.Info, CollapseMode.AutoOnLeaveOrBlankClick, ExpandDirection.Right, false),
             [
                 new GroupConfig(
                     "grp-office",
@@ -511,7 +569,7 @@ public sealed class MainWindowViewModelTests : IDisposable
         return new AppConfig(
             "1.0.0",
             "1.0.0",
-            new GlobalSettings(true, true, 180, 24, LogLevel.Info, CollapseMode.AutoOnLeaveOrBlankClick, ExpandDirection.Right),
+            new GlobalSettings(true, true, 180, 24, LogLevel.Info, CollapseMode.AutoOnLeaveOrBlankClick, ExpandDirection.Right, false),
             [
                 new GroupConfig(
                     "grp-office",

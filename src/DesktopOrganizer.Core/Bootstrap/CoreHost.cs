@@ -289,6 +289,8 @@ public sealed class CoreHost : IDisposable
             return;
         }
 
+        MaintainAutoOverlayVisibility();
+
         while (_pendingWheelEvents.TryDequeue(out var wheelEvent))
         {
             var hit = _desktopContextResolver.ResolveAtScreenPoint(wheelEvent.ScreenX, wheelEvent.ScreenY);
@@ -306,9 +308,38 @@ public sealed class CoreHost : IDisposable
             }
 
             _configuredRuntime = runtime;
-            _groupStateEngine.BeginExpand(runtime.Session);
+            var state = _groupStateEngine.ApplyWheelDelta(runtime.Session, wheelEvent.Delta);
             _writer.WriteLine($"m0-demo hit name={hit.DisplayName} x={wheelEvent.ScreenX} y={wheelEvent.ScreenY} delta={wheelEvent.Delta}");
+
+            if (state != GroupVisualState.Expanded)
+            {
+                _overlayController?.Hide();
+                continue;
+            }
+
             ShowOverlayProbe(hit);
+        }
+    }
+
+    private void MaintainAutoOverlayVisibility()
+    {
+        if (_configuredRuntime is null
+            || _configuredRuntime.Session.CollapseMode != CollapseMode.AutoOnLeaveOrBlankClick
+            || _overlayController?.IsVisible != true)
+        {
+            return;
+        }
+
+        var cursorPoint = Cursor.Position;
+        var hoverHit = _desktopContextResolver.ResolveAtScreenPoint(cursorPoint.X, cursorPoint.Y);
+        if (ShouldKeepAutoOverlayVisible(cursorPoint, hoverHit))
+        {
+            return;
+        }
+
+        if (_groupStateEngine.CollapseOnLeave(_configuredRuntime.Session))
+        {
+            _overlayController.Hide();
         }
     }
 
@@ -636,10 +667,27 @@ public sealed class CoreHost : IDisposable
             return Array.Empty<OverlayDisplayItem>();
         }
 
+        var showExpandedAppNames = _activeConfig?.GlobalSettings.ShowExpandedAppNames ?? true;
+
         return _configuredRuntime.LaunchTargets
             .Skip(1)
-            .Select(item => new OverlayDisplayItem(item.Name, item.ShortcutPath ?? item.TargetPath))
+            .Select(item => new OverlayDisplayItem(showExpandedAppNames ? item.Name : string.Empty, item.ShortcutPath ?? item.TargetPath))
             .ToArray();
+    }
+
+    private bool ShouldKeepAutoOverlayVisible(Point screenPoint, DesktopIconSnapshot? hoverHit)
+    {
+        if (_configuredRuntime is null || _overlayController?.IsVisible != true)
+        {
+            return false;
+        }
+
+        if (hoverHit is not null && IsAnchorHit(_configuredRuntime, hoverHit))
+        {
+            return true;
+        }
+
+        return _overlayController.ContainsScreenPoint(screenPoint);
     }
 
     private static bool IsAnchorHit(ConfiguredGroupRuntime runtime, DesktopIconSnapshot hit)

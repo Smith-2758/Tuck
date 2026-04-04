@@ -7,4 +7,5 @@ public sealed record GlobalSettings(
     int ItemSpacingPx,
     LogLevel LogLevel,
     CollapseMode CollapseModeDefault,
-    ExpandDirection ExpandDirectionDefault);
+    ExpandDirection ExpandDirectionDefault,
+    bool ShowExpandedAppNames = false);

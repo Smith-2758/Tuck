@@ -24,7 +24,9 @@ public static class RuntimeReloadPlanner
 
         var overlayItems = nextState.Runtime.LaunchTargets
             .Skip(1)
-            .Select(item => new OverlayDisplayItem(item.Name, item.ShortcutPath ?? item.TargetPath))
+            .Select(item => new OverlayDisplayItem(
+                nextState.Config.GlobalSettings.ShowExpandedAppNames ? item.Name : string.Empty,
+                item.ShortcutPath ?? item.TargetPath))
             .ToArray();
 
         var overlayDirection = nextState.Runtime.Session.ExpandDirection switch
@@ -37,7 +39,8 @@ public static class RuntimeReloadPlanner
         var runtimeChanged = currentState?.Runtime is null
             || currentState.Runtime.Session.ExpandDirection != nextState.Runtime.Session.ExpandDirection
             || !currentState.Runtime.LaunchTargets.SequenceEqual(nextState.Runtime.LaunchTargets)
-            || !string.Equals(currentState.Runtime.DesktopFolder, nextState.Runtime.DesktopFolder, StringComparison.OrdinalIgnoreCase);
+            || !string.Equals(currentState.Runtime.DesktopFolder, nextState.Runtime.DesktopFolder, StringComparison.OrdinalIgnoreCase)
+            || currentState.Config.GlobalSettings.ShowExpandedAppNames != nextState.Config.GlobalSettings.ShowExpandedAppNames;
 
         var overlayAction = overlayIsVisible && runtimeChanged
             ? RuntimeOverlayAction.RefreshVisibleOverlay
