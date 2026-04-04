@@ -23,8 +23,8 @@ public sealed class RuntimeReloadPlannerTests
     [Fact]
     public void CreatePlan_requests_overlay_refresh_when_overlay_is_visible_and_runtime_changes()
     {
-        var currentState = CreateState("grp-office", @"C:\Users\Test\Desktop", ExpandDirection.Right, [CreateItem("Word", 0)]);
-        var nextState = CreateState("grp-office", @"C:\Users\Test\Desktop", ExpandDirection.Left, [CreateItem("Excel", 0)]);
+        var currentState = CreateState("grp-office", @"C:\Users\Test\Desktop", ExpandDirection.Right, [CreateItem("Word", 0), CreateItem("PowerPoint", 1)]);
+        var nextState = CreateState("grp-office", @"C:\Users\Test\Desktop", ExpandDirection.Left, [CreateItem("Excel", 0), CreateItem("Teams", 1), CreateItem("Chrome", 2)]);
 
         var plan = RuntimeReloadPlanner.CreatePlan(currentState, nextState, overlayIsVisible: true);
 
@@ -32,7 +32,9 @@ public sealed class RuntimeReloadPlannerTests
         Assert.Equal(RuntimeWatcherAction.None, plan.WatcherAction);
         Assert.Equal(RuntimeOverlayAction.RefreshVisibleOverlay, plan.OverlayAction);
         Assert.Equal(OverlayDirection.Left, plan.OverlayDirection);
-        Assert.Equal("Excel", plan.OverlayItems[0].Label);
+        Assert.Equal(2, plan.OverlayItems.Count);
+        Assert.Equal("Teams", plan.OverlayItems[0].Label);
+        Assert.Equal("Chrome", plan.OverlayItems[1].Label);
     }
 
     [Fact]

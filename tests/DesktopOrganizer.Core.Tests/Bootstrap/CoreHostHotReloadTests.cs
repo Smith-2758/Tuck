@@ -1,4 +1,5 @@
 using DesktopOrganizer.Core.Bootstrap;
+using DesktopOrganizer.Core.Desktop;
 using DesktopOrganizer.Core.Groups;
 using DesktopOrganizer.Core.Overlay;
 using DesktopOrganizer.Core.Watchers;
@@ -23,8 +24,15 @@ public sealed class CoreHostHotReloadTests : IDisposable
     [Fact]
     public async Task HandleQueuedConfigReload_updates_visible_overlay_with_new_runtime()
     {
-        var initialConfig = CreateConfig(ExpandDirection.Right, desktopFolder: _tempDirectory, itemName: "Word", shortcutName: "Word.lnk", targetPath: @"C:\Apps\Word.exe");
-        var updatedConfig = CreateConfig(ExpandDirection.Left, desktopFolder: _tempDirectory, itemName: "Excel", shortcutName: "Excel.lnk", targetPath: @"C:\Apps\Excel.exe");
+        var initialConfig = CreateConfig(ExpandDirection.Right, _tempDirectory, [
+            CreateItem("Word", "Word.lnk", @"C:\Apps\Word.exe", 0),
+            CreateItem("PowerPoint", "PowerPoint.lnk", @"C:\Apps\PowerPoint.exe", 1)
+        ]);
+        var updatedConfig = CreateConfig(ExpandDirection.Left, _tempDirectory, [
+            CreateItem("Excel", "Excel.lnk", @"C:\Apps\Excel.exe", 0),
+            CreateItem("Teams", "Teams.lnk", @"C:\Apps\Teams.exe", 1),
+            CreateItem("Chrome", "Chrome.lnk", @"C:\Apps\Chrome.exe", 2)
+        ]);
         await new ConfigStore(_configPath).SaveAsync(updatedConfig, CancellationToken.None);
 
         using var host = new CoreHost(new CoreRuntimeOptions(CoreRuntimeMode.M0Demo), TextWriter.Null);
@@ -42,7 +50,9 @@ public sealed class CoreHostHotReloadTests : IDisposable
         Assert.Equal(1, fakeOverlay.UpdateCallCount);
         Assert.Equal(new Point(320, 240), fakeOverlay.LastAnchorCenter);
         Assert.Equal(OverlayDirection.Left, fakeOverlay.LastDirection);
-        Assert.Equal("Excel", fakeOverlay.LastItems[0].Label);
+        Assert.Equal(2, fakeOverlay.LastItems.Count);
+        Assert.Equal("Teams", fakeOverlay.LastItems[0].Label);
+        Assert.Equal("Chrome", fakeOverlay.LastItems[1].Label);
 
         var runtime = GetField<ConfiguredGroupRuntime?>(host, "_configuredRuntime");
         Assert.NotNull(runtime);
@@ -52,7 +62,7 @@ public sealed class CoreHostHotReloadTests : IDisposable
     [Fact]
     public async Task HandleQueuedConfigReload_keeps_existing_state_when_new_config_is_invalid()
     {
-        var initialConfig = CreateConfig(ExpandDirection.Right, desktopFolder: _tempDirectory, itemName: "Word", shortcutName: "Word.lnk", targetPath: @"C:\Apps\Word.exe");
+        var initialConfig = CreateConfig(ExpandDirection.Right, _tempDirectory, [CreateItem("Word", "Word.lnk", @"C:\Apps\Word.exe", 0)]);
         await new ConfigStore(_configPath).SaveAsync(initialConfig, CancellationToken.None);
         await File.WriteAllTextAsync(_configPath, "{ invalid json", CancellationToken.None);
 
@@ -76,8 +86,8 @@ public sealed class CoreHostHotReloadTests : IDisposable
     [Fact]
     public async Task HandleConfigFileChanged_queues_reload_that_next_tick_applies()
     {
-        var initialConfig = CreateConfig(ExpandDirection.Right, desktopFolder: _tempDirectory, itemName: "Word", shortcutName: "Word.lnk", targetPath: @"C:\Apps\Word.exe");
-        var updatedConfig = CreateConfig(ExpandDirection.Left, desktopFolder: _tempDirectory, itemName: "Excel", shortcutName: "Excel.lnk", targetPath: @"C:\Apps\Excel.exe");
+        var initialConfig = CreateConfig(ExpandDirection.Right, _tempDirectory, [CreateItem("Word", "Word.lnk", @"C:\Apps\Word.exe", 0)]);
+        var updatedConfig = CreateConfig(ExpandDirection.Left, _tempDirectory, [CreateItem("Excel", "Excel.lnk", @"C:\Apps\Excel.exe", 0)]);
         await new ConfigStore(_configPath).SaveAsync(updatedConfig, CancellationToken.None);
 
         using var host = new CoreHost(new CoreRuntimeOptions(CoreRuntimeMode.M0Demo), TextWriter.Null);
@@ -94,6 +104,72 @@ public sealed class CoreHostHotReloadTests : IDisposable
         Assert.Equal("Excel", runtime.LaunchTargets[0].Name);
     }
 
+    [Fact]
+    public void IsAnchorHit_returns_false_for_non_anchor_icon_and_true_for_anchor_icon()
+    {
+        using var host = new CoreHost(new CoreRuntimeOptions(CoreRuntimeMode.M0Demo), TextWriter.Null);
+        var runtime = new ConfiguredGroupRuntime(
+            new GroupSession("grp-office", CollapseMode.AutoOnLeaveOrBlankClick, ExpandDirection.Right),
+            [
+                CreateItem("Word", "Word.lnk", @"C:\Apps\Word.exe", 0),
+                CreateItem("Excel", "Excel.lnk", @"C:\Apps\Excel.exe", 1)
+            ],
+            _tempDirectory);
+
+        var anchorHit = new DesktopIconSnapshot("Word", "Word", 0, 0, 32, 32);
+        var childHit = new DesktopIconSnapshot("Excel", "Excel", 0, 0, 32, 32);
+
+        var anchorResult = (bool)InvokeNonPublic(host, "IsAnchorHit", runtime, anchorHit)!;
+        var childResult = (bool)InvokeNonPublic(host, "IsAnchorHit", runtime, childHit)!;
+
+        Assert.True(anchorResult);
+        Assert.False(childResult);
+    }
+
+    [Fact]
+    public void BuildOverlayDisplayItems_skips_anchor_and_keeps_remaining_order()
+    {
+        using var host = new CoreHost(new CoreRuntimeOptions(CoreRuntimeMode.M0Demo), TextWriter.Null);
+        var runtime = new ConfiguredGroupRuntime(
+            new GroupSession("grp-office", CollapseMode.AutoOnLeaveOrBlankClick, ExpandDirection.Right),
+            [
+                CreateItem("Word", "Word.lnk", @"C:\Apps\Word.exe", 0),
+                CreateItem("Excel", "Excel.lnk", @"C:\Apps\Excel.exe", 1),
+                CreateItem("Chrome", "Chrome.lnk", @"C:\Apps\Chrome.exe", 2)
+            ],
+            _tempDirectory);
+
+        SetField(host, "_configuredRuntime", runtime);
+
+        var overlayItems = (IReadOnlyList<OverlayDisplayItem>)InvokeNonPublic(host, "BuildOverlayDisplayItems")!;
+
+        Assert.Equal(2, overlayItems.Count);
+        Assert.Equal("Excel", overlayItems[0].Label);
+        Assert.Equal("Chrome", overlayItems[1].Label);
+    }
+
+    [Fact]
+    public void ResolveLaunchTargetForChildIndex_skips_anchor_item()
+    {
+        using var host = new CoreHost(new CoreRuntimeOptions(CoreRuntimeMode.M0Demo), TextWriter.Null);
+        var runtime = new ConfiguredGroupRuntime(
+            new GroupSession("grp-office", CollapseMode.AutoOnLeaveOrBlankClick, ExpandDirection.Right),
+            [
+                CreateItem("Word", "Word.lnk", @"C:\Apps\Word.exe", 0),
+                CreateItem("Excel", "Excel.lnk", @"C:\Apps\Excel.exe", 1),
+                CreateItem("Chrome", "Chrome.lnk", @"C:\Apps\Chrome.exe", 2)
+            ],
+            _tempDirectory);
+
+        var firstChild = (ItemConfig?)InvokeNonPublic(host, "ResolveLaunchTargetForChildIndex", runtime, 0);
+        var secondChild = (ItemConfig?)InvokeNonPublic(host, "ResolveLaunchTargetForChildIndex", runtime, 1);
+
+        Assert.NotNull(firstChild);
+        Assert.NotNull(secondChild);
+        Assert.Equal("Excel", firstChild!.Name);
+        Assert.Equal("Chrome", secondChild!.Name);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempDirectory))
@@ -102,8 +178,9 @@ public sealed class CoreHostHotReloadTests : IDisposable
         }
     }
 
-    private static AppConfig CreateConfig(ExpandDirection direction, string desktopFolder, string itemName, string shortcutName, string targetPath)
+    private static AppConfig CreateConfig(ExpandDirection direction, string desktopFolder, IReadOnlyList<ItemConfig> items)
     {
+        var anchorItem = items.OrderBy(item => item.Order).First();
         return new AppConfig(
             "1.0.0",
             "1.0.0",
@@ -116,10 +193,15 @@ public sealed class CoreHostHotReloadTests : IDisposable
                     direction,
                     CollapseMode.AutoOnLeaveOrBlankClick,
                     new AnchorPolicy(AnchorSource.FirstItem, true, true),
-                    new DesktopBinding(desktopFolder, Path.Combine(desktopFolder, shortcutName), shortcutName, targetPath),
-                    [new ItemConfig($"item-{itemName.ToLowerInvariant()}", itemName, ItemType.Shortcut, Path.Combine(desktopFolder, shortcutName), targetPath, string.Empty, Path.GetDirectoryName(targetPath), IconSource.Shortcut, true, 0)],
+                    new DesktopBinding(desktopFolder, anchorItem.ShortcutPath, Path.GetFileName(anchorItem.ShortcutPath), anchorItem.TargetPath),
+                    items,
                     new RuntimeState(GroupHealthStatus.Healthy, null, null, null, null, null, false, null))
             ]);
+    }
+
+    private static ItemConfig CreateItem(string name, string shortcutName, string targetPath, int order)
+    {
+        return new ItemConfig($"item-{name.ToLowerInvariant()}", name, ItemType.Shortcut, Path.Combine(@"C:\Users\Test\Desktop", shortcutName), targetPath, string.Empty, Path.GetDirectoryName(targetPath), IconSource.Shortcut, true, order);
     }
 
     private static void SetField(object target, string fieldName, object? value)
@@ -136,11 +218,11 @@ public sealed class CoreHostHotReloadTests : IDisposable
         return (T)field!.GetValue(target)!;
     }
 
-    private static void InvokeNonPublic(object target, string methodName, params object?[]? arguments)
+    private static object? InvokeNonPublic(object target, string methodName, params object?[]? arguments)
     {
-        var method = target.GetType().GetMethod(methodName, BindingFlags.Instance | BindingFlags.NonPublic);
+        var method = target.GetType().GetMethod(methodName, BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic);
         Assert.NotNull(method);
-        method!.Invoke(target, arguments);
+        return method!.Invoke(target, arguments);
     }
 
     private sealed class FakeOverlayController : IOverlayController

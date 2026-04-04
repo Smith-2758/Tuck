@@ -23,6 +23,7 @@ public static class RuntimeReloadPlanner
                 : RuntimeWatcherAction.RestartDesktopWatcher;
 
         var overlayItems = nextState.Runtime.LaunchTargets
+            .Skip(1)
             .Select(item => new OverlayDisplayItem(item.Name, item.ShortcutPath ?? item.TargetPath))
             .ToArray();
 

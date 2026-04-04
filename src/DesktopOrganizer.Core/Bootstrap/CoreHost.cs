@@ -296,6 +296,12 @@ public sealed class CoreHost : IDisposable
                 continue;
             }
 
+            if (!IsAnchorHit(_configuredRuntime!, hit))
+            {
+                _writer.WriteLine($"m0-demo non-anchor hit name={hit.DisplayName} x={wheelEvent.ScreenX} y={wheelEvent.ScreenY} delta={wheelEvent.Delta}");
+                continue;
+            }
+
             _groupStateEngine.BeginExpand(_configuredRuntime!.Session);
             _writer.WriteLine($"m0-demo hit name={hit.DisplayName} x={wheelEvent.ScreenX} y={wheelEvent.ScreenY} delta={wheelEvent.Delta}");
             ShowOverlayProbe(new System.Drawing.Point(wheelEvent.ScreenX, wheelEvent.ScreenY));
@@ -333,12 +339,13 @@ public sealed class CoreHost : IDisposable
 
     private void HandleOverlayChildInvoked(int childIndex)
     {
-        if (_configuredRuntime is null || childIndex < 0 || childIndex >= _configuredRuntime.LaunchTargets.Count)
+        var runtime = _configuredRuntime;
+        var target = ResolveLaunchTargetForChildIndex(runtime, childIndex);
+        if (runtime is null || target is null)
         {
             return;
         }
 
-        var target = _configuredRuntime.LaunchTargets[childIndex];
         Process.Start(new ProcessStartInfo
         {
             FileName = target.TargetPath,
@@ -348,7 +355,7 @@ public sealed class CoreHost : IDisposable
             CreateNoWindow = true,
         });
 
-        _groupStateEngine.HandleLaunch(_configuredRuntime.Session, collapseAfterLaunch: true);
+        _groupStateEngine.HandleLaunch(runtime.Session, collapseAfterLaunch: true);
         _writer.WriteLine($"m0-demo child-launch target={target.TargetPath}");
         _overlayController?.Hide();
     }
@@ -601,8 +608,39 @@ public sealed class CoreHost : IDisposable
         }
 
         return _configuredRuntime.LaunchTargets
+            .Skip(1)
             .Select(item => new OverlayDisplayItem(item.Name, item.ShortcutPath ?? item.TargetPath))
             .ToArray();
+    }
+
+    private static bool IsAnchorHit(ConfiguredGroupRuntime runtime, DesktopIconSnapshot hit)
+    {
+        var anchorItem = runtime.LaunchTargets.FirstOrDefault();
+        if (anchorItem is null)
+        {
+            return false;
+        }
+
+        var anchorNames = new[]
+        {
+            anchorItem.Name,
+            anchorItem.ShortcutPath is null ? null : Path.GetFileNameWithoutExtension(anchorItem.ShortcutPath),
+            anchorItem.ShortcutPath is null ? null : Path.GetFileName(anchorItem.ShortcutPath),
+        };
+
+        return anchorNames
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Any(name => string.Equals(name, hit.DisplayName, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static ItemConfig? ResolveLaunchTargetForChildIndex(ConfiguredGroupRuntime? runtime, int childIndex)
+    {
+        if (runtime is null || childIndex < 0)
+        {
+            return null;
+        }
+
+        return runtime.LaunchTargets.Skip(1).ElementAtOrDefault(childIndex);
     }
 
     private static OverlayDirection ResolveOverlayDirection()
