@@ -24,9 +24,16 @@ public sealed class ConfiguredRuntimeLoader
 
     public async Task<ConfiguredGroupRuntime?> LoadFirstEnabledAsync(string? configuredPath, CancellationToken cancellationToken)
     {
+        var state = await LoadStateAsync(configuredPath, cancellationToken).ConfigureAwait(false);
+        return state.Runtime;
+    }
+
+    public async Task<LoadedConfiguredState> LoadStateAsync(string? configuredPath, CancellationToken cancellationToken)
+    {
         var resolvedPath = ResolveConfigPath(configuredPath);
         var store = new ConfigStore(resolvedPath);
-        var config = await store.LoadAsync(cancellationToken);
-        return GroupSessionFactory.CreateFirstEnabled(config);
+        var config = await store.LoadAsync(cancellationToken).ConfigureAwait(false);
+        var runtime = GroupSessionFactory.CreateFirstEnabled(config);
+        return new LoadedConfiguredState(resolvedPath, config, runtime);
     }
 }

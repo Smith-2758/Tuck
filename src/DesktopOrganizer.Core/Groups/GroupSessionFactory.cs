@@ -19,7 +19,8 @@ public static class GroupSessionFactory
             }
 
             var session = new GroupSession(group.Id, group.CollapseMode, group.ExpandDirection);
-            return new ConfiguredGroupRuntime(session, orderedTargets);
+            var desktopFolder = Path.GetFullPath(Environment.ExpandEnvironmentVariables(group.DesktopBinding.DesktopFolder));
+            return new ConfiguredGroupRuntime(session, orderedTargets, desktopFolder);
         }
 
         return null;

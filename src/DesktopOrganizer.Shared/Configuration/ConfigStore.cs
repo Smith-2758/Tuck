@@ -24,7 +24,7 @@ public sealed class ConfigStore
         try
         {
             await using var stream = File.OpenRead(_configPath);
-            var config = await JsonSerializer.DeserializeAsync<AppConfig>(stream, SerializerOptions, cancellationToken);
+            var config = await JsonSerializer.DeserializeAsync<AppConfig>(stream, SerializerOptions, cancellationToken).ConfigureAwait(false);
             return config ?? throw new ConfigStoreException("Configuration file is empty.");
         }
         catch (ConfigStoreException)
@@ -47,8 +47,8 @@ public sealed class ConfigStore
         {
             await using (var stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
             {
-                await JsonSerializer.SerializeAsync(stream, config, SerializerOptions, cancellationToken);
-                await stream.FlushAsync(cancellationToken);
+                await JsonSerializer.SerializeAsync(stream, config, SerializerOptions, cancellationToken).ConfigureAwait(false);
+                await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
             }
 
             File.Move(tempPath, _configPath, overwrite: true);

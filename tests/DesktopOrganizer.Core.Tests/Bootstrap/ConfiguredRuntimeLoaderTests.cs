@@ -51,6 +51,21 @@ public sealed class ConfiguredRuntimeLoaderTests : IDisposable
         Assert.Equal("word.exe", runtime.LaunchTargets[0].TargetPath);
     }
 
+    [Fact]
+    public async Task LoadStateAsync_returns_config_path_config_and_runtime_together()
+    {
+        var configPath = Path.Combine(_tempDirectory, "desktop-organizer.json");
+        await new ConfigStore(configPath).SaveAsync(CreateConfig(), CancellationToken.None);
+        var loader = new ConfiguredRuntimeLoader(_tempDirectory);
+
+        var state = await loader.LoadStateAsync(configPath, CancellationToken.None);
+
+        Assert.Equal(configPath, state.ConfigPath);
+        Assert.Equal("1.0.0", state.Config.SchemaVersion);
+        Assert.NotNull(state.Runtime);
+        Assert.Equal("grp-office", state.Runtime!.Session.GroupId);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempDirectory))

@@ -22,12 +22,17 @@ public sealed class CoreHost : IDisposable
     private readonly DesktopContextResolver _desktopContextResolver = new();
     private readonly GroupStateEngine _groupStateEngine = new();
     private readonly ConcurrentQueue<WheelEvent> _pendingWheelEvents = new();
+    private readonly object _configReloadSync = new();
     private MouseWheelHook? _mouseWheelHook;
     private DesktopShortcutWatcher? _desktopShortcutWatcher;
+    private ConfigFileWatcher? _configFileWatcher;
     private IOverlayController? _overlayController;
     private string? _activeConfigPath;
     private AppConfig? _activeConfig;
     private ConfiguredGroupRuntime? _configuredRuntime;
+    private System.Drawing.Point? _lastOverlayAnchorPoint;
+    private bool _configReloadPending;
+    private DateTimeOffset _lastConfigReloadSignalAt;
 
     public CoreHost(CoreRuntimeOptions options, TextWriter writer)
     {
@@ -51,6 +56,7 @@ public sealed class CoreHost : IDisposable
 
     public void Dispose()
     {
+        DisposeConfigFileWatcher();
         DisposeDesktopShortcutWatcher();
         _overlayController?.Dispose();
         _mouseWheelHook?.Dispose();
@@ -203,6 +209,8 @@ public sealed class CoreHost : IDisposable
             StartDesktopShortcutWatcher();
         }
 
+        StartConfigFileWatcher();
+
         _writer.WriteLine(activeMessage);
 
         ConsoleCancelEventHandler cancelHandler = (_, e) =>
@@ -218,7 +226,11 @@ public sealed class CoreHost : IDisposable
             _pendingWheelEvents.Enqueue(wheelEvent);
         });
 
-        drainTimer.Tick += (_, _) => DrainDemoQueue();
+        drainTimer.Tick += (_, _) =>
+        {
+            HandleQueuedConfigReload();
+            DrainDemoQueue();
+        };
 
         try
         {
@@ -230,6 +242,7 @@ public sealed class CoreHost : IDisposable
         finally
         {
             DisposeDesktopShortcutWatcher();
+            DisposeConfigFileWatcher();
             Console.CancelKeyPress -= cancelHandler;
         }
     }
@@ -262,6 +275,7 @@ public sealed class CoreHost : IDisposable
 
     private void ShowOverlayProbe(System.Drawing.Point anchorPoint)
     {
+        _lastOverlayAnchorPoint = anchorPoint;
         var configuredDirection = _configuredRuntime?.Session.ExpandDirection switch
         {
             ExpandDirection.Left => OverlayDirection.Left,
@@ -318,10 +332,10 @@ public sealed class CoreHost : IDisposable
         }
 
         var configuredPath = Environment.GetEnvironmentVariable("DESKTOP_ORGANIZER_CONFIG_PATH");
-        _activeConfigPath = _configuredRuntimeLoader.ResolveConfigPath(configuredPath);
-        var store = new ConfigStore(_activeConfigPath);
-        _activeConfig = store.LoadAsync(CancellationToken.None).GetAwaiter().GetResult();
-        _configuredRuntime = GroupSessionFactory.CreateFirstEnabled(_activeConfig);
+        var state = _configuredRuntimeLoader.LoadStateAsync(configuredPath, CancellationToken.None).GetAwaiter().GetResult();
+        _activeConfigPath = state.ConfigPath;
+        _activeConfig = state.Config;
+        _configuredRuntime = state.Runtime;
     }
 
     private TrayController CreateTrayController()
@@ -358,6 +372,19 @@ public sealed class CoreHost : IDisposable
         _writer.WriteLine($"core watcher active path={desktopFolder}");
     }
 
+    private void StartConfigFileWatcher()
+    {
+        if (_configFileWatcher is not null || string.IsNullOrWhiteSpace(_activeConfigPath))
+        {
+            return;
+        }
+
+        _configFileWatcher = new ConfigFileWatcher(_activeConfigPath);
+        _configFileWatcher.ConfigChanged += HandleConfigFileChanged;
+        _configFileWatcher.Start();
+        _writer.WriteLine($"core config-watcher active path={_activeConfigPath}");
+    }
+
     private void DisposeDesktopShortcutWatcher()
     {
         if (_desktopShortcutWatcher is null)
@@ -368,6 +395,38 @@ public sealed class CoreHost : IDisposable
         _desktopShortcutWatcher.ShortcutChanged -= HandleDesktopShortcutChanged;
         _desktopShortcutWatcher.Dispose();
         _desktopShortcutWatcher = null;
+    }
+
+    private void DisposeConfigFileWatcher()
+    {
+        if (_configFileWatcher is null)
+        {
+            return;
+        }
+
+        _configFileWatcher.ConfigChanged -= HandleConfigFileChanged;
+        _configFileWatcher.Dispose();
+        _configFileWatcher = null;
+    }
+
+    private void RestartDesktopShortcutWatcher()
+    {
+        DisposeDesktopShortcutWatcher();
+        StartDesktopShortcutWatcher();
+    }
+
+    private void HandleConfigFileChanged(object? sender, ConfigFileChangedEvent change)
+    {
+        if (_lifecycleController.IsPaused)
+        {
+            return;
+        }
+
+        lock (_configReloadSync)
+        {
+            _configReloadPending = true;
+            _lastConfigReloadSignalAt = change.Timestamp;
+        }
     }
 
     private void HandleDesktopShortcutChanged(object? sender, DesktopShortcutWatchEvent change)
@@ -402,6 +461,62 @@ public sealed class CoreHost : IDisposable
         }
     }
 
+    private void HandleQueuedConfigReload()
+    {
+        lock (_configReloadSync)
+        {
+            if (!_configReloadPending)
+            {
+                return;
+            }
+
+            if (DateTimeOffset.UtcNow - _lastConfigReloadSignalAt < TimeSpan.FromMilliseconds(150))
+            {
+                return;
+            }
+
+            _configReloadPending = false;
+        }
+
+        try
+        {
+            var nextState = _configuredRuntimeLoader.LoadStateAsync(_activeConfigPath, CancellationToken.None).GetAwaiter().GetResult();
+            var currentState = _activeConfigPath is null || _activeConfig is null
+                ? null
+                : new LoadedConfiguredState(_activeConfigPath, _activeConfig, _configuredRuntime);
+            var plan = RuntimeReloadPlanner.CreatePlan(currentState, nextState, _overlayController?.IsVisible == true);
+
+            _activeConfigPath = nextState.ConfigPath;
+            _activeConfig = nextState.Config;
+            _configuredRuntime = nextState.Runtime;
+
+            switch (plan.WatcherAction)
+            {
+                case RuntimeWatcherAction.RestartDesktopWatcher:
+                    RestartDesktopShortcutWatcher();
+                    break;
+                case RuntimeWatcherAction.StopDesktopWatcher:
+                    DisposeDesktopShortcutWatcher();
+                    break;
+            }
+
+            if (plan.OverlayAction == RuntimeOverlayAction.HideOverlay)
+            {
+                _overlayController?.Hide();
+            }
+            else if (plan.OverlayAction == RuntimeOverlayAction.RefreshVisibleOverlay && _lastOverlayAnchorPoint is System.Drawing.Point anchorPoint && _overlayController?.IsVisible == true)
+            {
+                _overlayController.Update(anchorPoint, plan.OverlayDirection, plan.OverlayItems);
+            }
+
+            _writer.WriteLine($"core config-reload runtime={(nextState.Runtime is null ? "none" : nextState.Runtime.Session.GroupId)} watcher={plan.WatcherAction} overlay={plan.OverlayAction}");
+        }
+        catch (ConfigStoreException ex)
+        {
+            _writer.WriteLine($"core config-reload failed message={ex.Message}");
+        }
+    }
+
     private IOverlayController EnsureOverlayController()
     {
         if (_overlayController is not null)
@@ -418,6 +533,7 @@ public sealed class CoreHost : IDisposable
     private void HandleOverlayClosed(object? sender, EventArgs e)
     {
         _writer.WriteLine("m0-demo overlay-closed");
+        _lastOverlayAnchorPoint = null;
         if (_configuredRuntime is not null)
         {
             _configuredRuntime.Session.VisualState = GroupVisualState.Idle;
