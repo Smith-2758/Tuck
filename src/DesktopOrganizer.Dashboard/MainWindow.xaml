@@ -87,7 +87,7 @@
                     <ListBox ItemsSource="{Binding Groups}"
                              SelectedItem="{Binding SelectedGroup}"
                              BorderThickness="0"
-                             Background="Transparent">
+                                     Background="Transparent">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <Border Margin="0,0,0,10"
@@ -97,6 +97,29 @@
                                         BorderBrush="#E3DED4"
                                         BorderThickness="1">
                                     <DockPanel>
+                                        <Border DockPanel.Dock="Left"
+                                                Margin="0,0,12,0"
+                                                VerticalAlignment="Center"
+                                                Width="32"
+                                                Height="32"
+                                                CornerRadius="6"
+                                                Background="#EEE7DA">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding AnchorIcon, Converter={StaticResource NullToVisibilityConverter}}" Value="Visible">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <Image Source="{Binding AnchorIcon}"
+                                                   Width="24"
+                                                   Height="24"
+                                                   Stretch="Uniform" />
+                                        </Border>
+
                                         <Border DockPanel.Dock="Right"
                                                 Padding="8,3"
                                                 CornerRadius="999"
@@ -137,9 +160,9 @@
                     <DockPanel Grid.Row="0" Margin="0,0,0,18">
                         <StackPanel DockPanel.Dock="Left">
                             <TextBlock Style="{StaticResource SectionTitleStyle}" Text="分组详情" />
-                            <TextBlock Margin="0,6,0,0"
-                                       Foreground="{StaticResource MutedBrush}"
-                                       Text="当前界面已经支持分组的创建、编辑、删除与保存。" />
+                             <TextBlock Margin="0,6,0,0"
+                                        Foreground="{StaticResource MutedBrush}"
+                                       Text="当前界面已经支持分组的创建、编辑、删除，修改会自动在后台保存。" />
                         </StackPanel>
 
                         <StackPanel DockPanel.Dock="Right"
@@ -168,7 +191,7 @@
                                     Foreground="White"
                                     BorderBrush="{StaticResource AccentBrush}"
                                     BorderThickness="1"
-                                    Content="保存更改" />
+                                    Content="立即保存" />
                         </StackPanel>
                     </DockPanel>
 
@@ -234,7 +257,13 @@
                         </StackPanel>
                     </Grid>
 
-                    <StackPanel Grid.Row="3">
+                    <Grid Grid.Row="3">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
                         <DockPanel Margin="0,0,0,12">
                             <TextBlock FontSize="16"
                                        FontWeight="SemiBold"
@@ -278,17 +307,20 @@
                         </DockPanel>
 
                         <TextBlock Margin="0,0,0,12"
+                                   Grid.Row="1"
                                    Foreground="{StaticResource MutedBrush}"
                                    Text="排序决定优先级：第 1 项就是当前由 Core 使用的锚点。" />
 
-<ListBox x:Name="ItemsListBox"
-                                     ItemsSource="{Binding GroupDetails.Items}"
-                                     SelectedItem="{Binding SelectedItem}"
-                                     BorderThickness="0"
-                                     Background="Transparent"
-                                     AllowDrop="True"
-                                     PreviewMouseLeftButtonDown="ItemsListBox_PreviewMouseLeftButtonDown"
-                                     PreviewMouseMove="ItemsListBox_PreviewMouseMove"
+                        <ListBox x:Name="ItemsListBox"
+                                      Grid.Row="2"
+                                      ItemsSource="{Binding GroupDetails.Items}"
+                                      SelectedItem="{Binding SelectedItem}"
+                                      BorderThickness="0"
+                                      Background="Transparent"
+                                      ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                      AllowDrop="True"
+                                      PreviewMouseLeftButtonDown="ItemsListBox_PreviewMouseLeftButtonDown"
+                                      PreviewMouseMove="ItemsListBox_PreviewMouseMove"
                                      Drop="ItemsListBox_Drop"
                                      DragOver="ItemsListBox_DragOver">
                             <ListBox.ItemTemplate>
@@ -360,7 +392,7 @@
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
-                    </StackPanel>
+                    </Grid>
 
                     <Border Grid.Row="4"
                             Margin="0,18,0,0"
@@ -369,7 +401,7 @@
                             Background="#EEE7DA">
                         <TextBlock Foreground="#5D564D"
                                    TextWrapping="Wrap"
-                                   Text="当前界面已支持分组与应用项的增删改查，并支持锚点优先排序。列表中的第一个应用会被明确视为[当前锚点]。" />
+                                   Text="当前界面已支持分组与应用项的增删改查，并支持锚点优先排序。修改会自动后台保存，列表中的第一个应用会被明确视为[当前锚点]。" />
                     </Border>
                 </Grid>
             </Border>

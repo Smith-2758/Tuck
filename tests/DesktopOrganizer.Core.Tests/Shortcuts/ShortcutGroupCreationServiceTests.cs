@@ -81,6 +81,24 @@ public sealed class ShortcutGroupCreationServiceTests : IDisposable
         Assert.Equal("Word 2", createdGroup.Name);
     }
 
+    [Fact]
+    public async Task CreateGroupAsync_inserts_new_group_first_so_core_can_activate_it_immediately()
+    {
+        await new ConfigStore(_configPath).SaveAsync(CreateConfig(), CancellationToken.None);
+        var service = new ShortcutGroupCreationService(new FakeShortcutMetadataReader(new ShortcutTargetMetadata(
+            "Word",
+            _shortcutPath,
+            @"C:\Apps\Word.exe",
+            string.Empty,
+            @"C:\Apps")));
+
+        var result = await service.CreateGroupAsync(_configPath, _shortcutPath, CancellationToken.None);
+        var updatedConfig = await new ConfigStore(_configPath).LoadAsync(CancellationToken.None);
+
+        Assert.Equal(result.GroupId, updatedConfig.Groups[0].Id);
+        Assert.Equal(_shortcutPath, updatedConfig.Groups[0].DesktopBinding.ManagedAnchorShortcutPath);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempDirectory))

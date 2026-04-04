@@ -82,7 +82,7 @@ public sealed class RuntimeReloadPlannerTests
             ]);
 
         var runtime = new ConfiguredGroupRuntime(new GroupSession(groupId, CollapseMode.AutoOnLeaveOrBlankClick, direction), items, desktopFolder);
-        return new LoadedConfiguredState(Path.Combine(desktopFolder, "desktop-organizer.json"), config, runtime);
+        return new LoadedConfiguredState(Path.Combine(desktopFolder, "desktop-organizer.json"), config, [runtime], runtime);
     }
 
     private static ItemConfig CreateItem(string name, int order)

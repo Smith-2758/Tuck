@@ -10,14 +10,14 @@ public sealed class OverlayWindowControllerTests
     {
         var createdWindows = 0;
         var items = new[] { new OverlayDisplayItem("Word", null) };
-        var controller = new OverlayWindowController((anchorCenter, direction, overlayItems) =>
+        var controller = new OverlayWindowController((anchorCenter, direction, overlayItems, anchorBounds) =>
         {
             createdWindows++;
             return new FakeOverlayWindow();
         });
 
-        controller.Show(new Point(320, 240), OverlayDirection.Right, items);
-        controller.Show(new Point(360, 240), OverlayDirection.Left, items);
+        controller.Show(new Point(320, 240), new Rectangle(0, 0, 64, 64), OverlayDirection.Right, items);
+        controller.Show(new Point(360, 240), new Rectangle(0, 0, 64, 64), OverlayDirection.Left, items);
 
         Assert.Equal(1, createdWindows);
         Assert.True(controller.IsVisible);
@@ -28,13 +28,31 @@ public sealed class OverlayWindowControllerTests
     {
         var fakeWindow = new FakeOverlayWindow();
         var items = new[] { new OverlayDisplayItem("Word", null) };
-        var controller = new OverlayWindowController((anchorCenter, direction, overlayItems) => fakeWindow);
+        var controller = new OverlayWindowController((anchorCenter, direction, overlayItems, anchorBounds) => fakeWindow);
 
-        controller.Show(new Point(320, 240), OverlayDirection.Right, items);
-        controller.Update(new Point(400, 240), OverlayDirection.Left, items);
+        controller.Show(new Point(320, 240), new Rectangle(0, 0, 64, 64), OverlayDirection.Right, items);
+        controller.Update(new Point(400, 240), new Rectangle(0, 0, 64, 64), OverlayDirection.Left, items);
 
         Assert.Equal(new Point(400, 240), fakeWindow.LastAnchorCenter);
         Assert.NotNull(fakeWindow.LastScene);
+    }
+
+    [Fact]
+    public void Update_uses_supplied_anchor_bounds_for_scene_size_and_child_spacing()
+    {
+        var fakeWindow = new FakeOverlayWindow();
+        var items = new[] { new OverlayDisplayItem("Word", null), new OverlayDisplayItem("Excel", null) };
+        var controller = new OverlayWindowController((anchorCenter, direction, overlayItems, anchorBounds) => fakeWindow);
+
+        controller.Show(new Point(320, 240), new Rectangle(0, 0, 72, 80), OverlayDirection.Right, items);
+        controller.Update(new Point(400, 240), new Rectangle(0, 0, 72, 80), OverlayDirection.Right, items);
+
+        Assert.NotNull(fakeWindow.LastScene);
+        Assert.Equal(72, fakeWindow.LastScene!.AnchorBounds.Width);
+        Assert.Equal(80, fakeWindow.LastScene.AnchorBounds.Height);
+        Assert.Equal(fakeWindow.LastScene.AnchorBounds.Right + 24, fakeWindow.LastScene.ChildBounds[0].Left);
+        Assert.Equal(fakeWindow.LastScene.AnchorBounds.Width, fakeWindow.LastScene.ChildBounds[0].Width);
+        Assert.Equal(fakeWindow.LastScene.AnchorBounds.Height, fakeWindow.LastScene.ChildBounds[0].Height);
     }
 
     [Fact]
@@ -42,7 +60,7 @@ public sealed class OverlayWindowControllerTests
     {
         var fakeWindow = new FakeOverlayWindow();
         var items = new[] { new OverlayDisplayItem("Word", null) };
-        var controller = new OverlayWindowController((anchorCenter, direction, overlayItems) => fakeWindow);
+        var controller = new OverlayWindowController((anchorCenter, direction, overlayItems, anchorBounds) => fakeWindow);
 
         controller.Hide();
 
@@ -56,9 +74,9 @@ public sealed class OverlayWindowControllerTests
     {
         var fakeWindow = new FakeOverlayWindow();
         var items = new[] { new OverlayDisplayItem("Word", null) };
-        var controller = new OverlayWindowController((anchorCenter, direction, overlayItems) => fakeWindow);
+        var controller = new OverlayWindowController((anchorCenter, direction, overlayItems, anchorBounds) => fakeWindow);
 
-        controller.Show(new Point(320, 240), OverlayDirection.Right, items);
+        controller.Show(new Point(320, 240), new Rectangle(0, 0, 64, 64), OverlayDirection.Right, items);
         controller.Hide();
 
         Assert.Equal(1, fakeWindow.BeginCollapseCallCount);
@@ -75,11 +93,11 @@ public sealed class OverlayWindowControllerTests
     {
         var fakeWindow = new FakeOverlayWindow();
         var items = new[] { new OverlayDisplayItem("Word", null) };
-        var controller = new OverlayWindowController((anchorCenter, direction, overlayItems) => fakeWindow);
+        var controller = new OverlayWindowController((anchorCenter, direction, overlayItems, anchorBounds) => fakeWindow);
 
-        controller.Show(new Point(320, 240), OverlayDirection.Right, items);
+        controller.Show(new Point(320, 240), new Rectangle(0, 0, 64, 64), OverlayDirection.Right, items);
         controller.Hide();
-        controller.Show(new Point(400, 240), OverlayDirection.Left, items);
+        controller.Show(new Point(400, 240), new Rectangle(0, 0, 64, 64), OverlayDirection.Left, items);
 
         Assert.Equal(1, fakeWindow.BeginCollapseCallCount);
         Assert.Equal(new Point(400, 240), fakeWindow.LastAnchorCenter);
@@ -88,15 +106,28 @@ public sealed class OverlayWindowControllerTests
     }
 
     [Fact]
+    public void Update_with_same_anchor_and_items_avoids_restarting_scene_update()
+    {
+        var fakeWindow = new FakeOverlayWindow();
+        var items = new[] { new OverlayDisplayItem("Word", null) };
+        var controller = new OverlayWindowController((anchorCenter, direction, overlayItems, anchorBounds) => fakeWindow);
+
+        controller.Show(new Point(320, 240), new Rectangle(0, 0, 64, 64), OverlayDirection.Right, items);
+        controller.Update(new Point(320, 240), new Rectangle(0, 0, 64, 64), OverlayDirection.Right, items);
+
+        Assert.Equal(0, fakeWindow.UpdateSceneCallCount);
+    }
+
+    [Fact]
     public void Close_event_is_relayed_when_window_closes()
     {
         var fakeWindow = new FakeOverlayWindow();
         var items = new[] { new OverlayDisplayItem("Word", null) };
-        var controller = new OverlayWindowController((anchorCenter, direction, overlayItems) => fakeWindow);
+        var controller = new OverlayWindowController((anchorCenter, direction, overlayItems, anchorBounds) => fakeWindow);
         var closedRaised = false;
         controller.Closed += (_, _) => closedRaised = true;
 
-        controller.Show(new Point(320, 240), OverlayDirection.Right, items);
+        controller.Show(new Point(320, 240), new Rectangle(0, 0, 64, 64), OverlayDirection.Right, items);
         fakeWindow.Close();
 
         Assert.True(closedRaised);
@@ -120,6 +151,8 @@ public sealed class OverlayWindowControllerTests
 
         public OverlayScene? LastScene { get; private set; }
 
+        public int UpdateSceneCallCount { get; private set; }
+
         public void Show()
         {
         }
@@ -131,6 +164,7 @@ public sealed class OverlayWindowControllerTests
 
         public void UpdateScene(Point anchorCenter, OverlayScene scene)
         {
+            UpdateSceneCallCount++;
             LastAnchorCenter = anchorCenter;
             LastScene = scene;
         }

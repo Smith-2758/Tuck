@@ -35,7 +35,7 @@ public sealed class ShortcutGroupCreationService
         var newGroup = BuildGroup(config, shortcut);
         var updatedConfig = config with
         {
-            Groups = config.Groups.Concat([newGroup]).ToArray(),
+            Groups = config.Groups.Prepend(newGroup).ToArray(),
         };
 
         await store.SaveAsync(updatedConfig, cancellationToken).ConfigureAwait(false);

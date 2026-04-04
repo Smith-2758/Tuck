@@ -3,6 +3,7 @@ using DesktopOrganizer.Dashboard.ViewModels;
 using DesktopOrganizer.Shared.Configuration;
 using Microsoft.Win32;
 using System.IO;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -16,21 +17,32 @@ public partial class MainWindow : Window
     private readonly MainWindowViewModel _viewModel;
     private readonly ShortcutMetadataResolver _shortcutMetadataResolver = new();
     private readonly DispatcherTimer _configReloadTimer;
+    private readonly DispatcherTimer _autoSaveTimer;
     private GroupItemViewModel? _draggedItem;
     private Point _dragStartPoint;
     private FileSystemWatcher? _configWatcher;
     private bool _isReloadingConfig;
+    private bool _isSavingConfig;
+    private DateTimeOffset _ignoreConfigChangesUntil;
 
     public MainWindow()
     {
         InitializeComponent();
-        _viewModel = new MainWindowViewModel(new DashboardConfigService(Environment.GetEnvironmentVariable("DESKTOP_ORGANIZER_CONFIG_PATH")));
+        _viewModel = new MainWindowViewModel(
+            new DashboardConfigService(Environment.GetEnvironmentVariable("DESKTOP_ORGANIZER_CONFIG_PATH")),
+            _shortcutMetadataResolver);
         _configReloadTimer = new DispatcherTimer
         {
             Interval = TimeSpan.FromMilliseconds(250),
         };
         _configReloadTimer.Tick += ConfigReloadTimer_Tick;
+        _autoSaveTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(400),
+        };
+        _autoSaveTimer.Tick += AutoSaveTimer_Tick;
         DataContext = _viewModel;
+        _viewModel.PropertyChanged += ViewModel_PropertyChanged;
         Loaded += OnLoadedAsync;
         Closed += OnClosed;
     }
@@ -78,7 +90,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            await _viewModel.SaveAsync(CancellationToken.None);
+            await SaveConfigAsync(CancellationToken.None);
             MessageBox.Show(this, "配置已保存。", "Desktop Organizer", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
@@ -255,7 +267,7 @@ public partial class MainWindow : Window
     {
         _configReloadTimer.Stop();
 
-        if (_isReloadingConfig)
+        if (_isReloadingConfig || _isSavingConfig)
         {
             _configReloadTimer.Start();
             return;
@@ -276,13 +288,47 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void AutoSaveTimer_Tick(object? sender, EventArgs e)
+    {
+        _autoSaveTimer.Stop();
+
+        if (_isReloadingConfig || _isSavingConfig || !_viewModel.HasPendingChanges)
+        {
+            if (_viewModel.HasPendingChanges)
+            {
+                _autoSaveTimer.Start();
+            }
+
+            return;
+        }
+
+        try
+        {
+            await SaveConfigAsync(CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is IOException or ConfigStoreException)
+        {
+            _autoSaveTimer.Start();
+        }
+    }
+
     private void ConfigWatcher_Changed(object sender, FileSystemEventArgs e)
     {
+        if (_isSavingConfig || DateTimeOffset.UtcNow < _ignoreConfigChangesUntil)
+        {
+            return;
+        }
+
         Dispatcher.InvokeAsync(ScheduleConfigReload);
     }
 
     private void ConfigWatcher_Renamed(object sender, RenamedEventArgs e)
     {
+        if (_isSavingConfig || DateTimeOffset.UtcNow < _ignoreConfigChangesUntil)
+        {
+            return;
+        }
+
         Dispatcher.InvokeAsync(ScheduleConfigReload);
     }
 
@@ -295,9 +341,12 @@ public partial class MainWindow : Window
     private void OnClosed(object? sender, EventArgs e)
     {
         _configReloadTimer.Stop();
+        _autoSaveTimer.Stop();
+        _viewModel.PropertyChanged -= ViewModel_PropertyChanged;
 
         if (_configWatcher is null)
         {
+            FlushPendingConfigChanges();
             return;
         }
 
@@ -306,6 +355,56 @@ public partial class MainWindow : Window
         _configWatcher.Renamed -= ConfigWatcher_Renamed;
         _configWatcher.Dispose();
         _configWatcher = null;
+        FlushPendingConfigChanges();
+    }
+
+    private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (!string.Equals(e.PropertyName, nameof(MainWindowViewModel.HasPendingChanges), StringComparison.Ordinal)
+            || !_viewModel.HasPendingChanges)
+        {
+            return;
+        }
+
+        ScheduleAutoSave();
+    }
+
+    private void ScheduleAutoSave()
+    {
+        _autoSaveTimer.Stop();
+        _autoSaveTimer.Start();
+    }
+
+    private async Task SaveConfigAsync(CancellationToken cancellationToken)
+    {
+        _autoSaveTimer.Stop();
+        _isSavingConfig = true;
+
+        try
+        {
+            await _viewModel.SaveAsync(cancellationToken);
+            _ignoreConfigChangesUntil = DateTimeOffset.UtcNow.AddMilliseconds(600);
+        }
+        finally
+        {
+            _isSavingConfig = false;
+        }
+    }
+
+    private void FlushPendingConfigChanges()
+    {
+        if (!_viewModel.HasPendingChanges)
+        {
+            return;
+        }
+
+        try
+        {
+            SaveConfigAsync(CancellationToken.None).GetAwaiter().GetResult();
+        }
+        catch
+        {
+        }
     }
 
     private static T? FindAncestor<T>(DependencyObject? dependencyObject)

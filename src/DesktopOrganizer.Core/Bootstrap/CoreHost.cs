@@ -31,8 +31,10 @@ public sealed class CoreHost : IDisposable
     private IOverlayController? _overlayController;
     private string? _activeConfigPath;
     private AppConfig? _activeConfig;
+    private IReadOnlyList<ConfiguredGroupRuntime> _configuredRuntimes = Array.Empty<ConfiguredGroupRuntime>();
     private ConfiguredGroupRuntime? _configuredRuntime;
     private System.Drawing.Point? _lastOverlayAnchorPoint;
+    private System.Drawing.Rectangle? _lastOverlayAnchorBounds;
     private bool _configReloadPending;
     private DateTimeOffset _lastConfigReloadSignalAt;
 
@@ -166,7 +168,7 @@ public sealed class CoreHost : IDisposable
         };
 
         _writer.WriteLine($"overlay-probe showing at x={point.X} y={point.Y}");
-        controller.Show(new System.Drawing.Point(point.X, point.Y), ResolveOverlayDirection(), probeItems);
+        controller.Show(new System.Drawing.Point(point.X, point.Y), new System.Drawing.Rectangle(0, 0, 64, 64), ResolveOverlayDirection(), probeItems);
         Application.DoEvents();
 
         var previewPath = Environment.GetEnvironmentVariable("DESKTOP_ORGANIZER_OVERLAY_CAPTURE_PATH");
@@ -226,7 +228,7 @@ public sealed class CoreHost : IDisposable
         using var drainTimer = new System.Windows.Forms.Timer { Interval = 50 };
 
         EnsureConfiguredStateLoaded();
-        if (_configuredRuntime is null)
+        if (_configuredRuntimes.Count == 0)
         {
             _writer.WriteLine("m0-demo no enabled group available.");
             return 1;
@@ -296,21 +298,26 @@ public sealed class CoreHost : IDisposable
                 continue;
             }
 
-            if (!IsAnchorHit(_configuredRuntime!, hit))
+            var runtime = ResolveRuntimeForHit(hit);
+            if (runtime is null)
             {
                 _writer.WriteLine($"m0-demo non-anchor hit name={hit.DisplayName} x={wheelEvent.ScreenX} y={wheelEvent.ScreenY} delta={wheelEvent.Delta}");
                 continue;
             }
 
-            _groupStateEngine.BeginExpand(_configuredRuntime!.Session);
+            _configuredRuntime = runtime;
+            _groupStateEngine.BeginExpand(runtime.Session);
             _writer.WriteLine($"m0-demo hit name={hit.DisplayName} x={wheelEvent.ScreenX} y={wheelEvent.ScreenY} delta={wheelEvent.Delta}");
-            ShowOverlayProbe(new System.Drawing.Point(wheelEvent.ScreenX, wheelEvent.ScreenY));
+            ShowOverlayProbe(hit);
         }
     }
 
-    private void ShowOverlayProbe(System.Drawing.Point anchorPoint)
+    private void ShowOverlayProbe(DesktopIconSnapshot hit)
     {
+        var anchorPoint = ResolveOverlayAnchorCenter(hit);
+        var anchorBounds = BuildOverlayAnchorBounds(hit);
         _lastOverlayAnchorPoint = anchorPoint;
+        _lastOverlayAnchorBounds = anchorBounds;
         var configuredDirection = _configuredRuntime?.Session.ExpandDirection switch
         {
             ExpandDirection.Left => OverlayDirection.Left,
@@ -324,11 +331,11 @@ public sealed class CoreHost : IDisposable
 
         if (controller.IsVisible)
         {
-            controller.Update(anchorPoint, configuredDirection, displayItems);
+            controller.Update(anchorPoint, anchorBounds, configuredDirection, displayItems);
             return;
         }
 
-        controller.Show(anchorPoint, configuredDirection, displayItems);
+        controller.Show(anchorPoint, anchorBounds, configuredDirection, displayItems);
 
         var previewPath = Environment.GetEnvironmentVariable("DESKTOP_ORGANIZER_OVERLAY_CAPTURE_PATH");
         if (!string.IsNullOrWhiteSpace(previewPath))
@@ -371,6 +378,7 @@ public sealed class CoreHost : IDisposable
         var state = _configuredRuntimeLoader.LoadStateAsync(configuredPath, CancellationToken.None).GetAwaiter().GetResult();
         _activeConfigPath = state.ConfigPath;
         _activeConfig = state.Config;
+        _configuredRuntimes = state.Runtimes;
         _configuredRuntime = state.Runtime;
     }
 
@@ -543,12 +551,15 @@ public sealed class CoreHost : IDisposable
             var nextState = _configuredRuntimeLoader.LoadStateAsync(_activeConfigPath, CancellationToken.None).GetAwaiter().GetResult();
             var currentState = _activeConfigPath is null || _activeConfig is null
                 ? null
-                : new LoadedConfiguredState(_activeConfigPath, _activeConfig, _configuredRuntime);
-            var plan = RuntimeReloadPlanner.CreatePlan(currentState, nextState, _overlayController?.IsVisible == true);
+                : new LoadedConfiguredState(_activeConfigPath, _activeConfig, _configuredRuntimes, _configuredRuntime);
+            var refreshedActiveRuntime = ResolveReloadRuntime(nextState.Runtimes, _configuredRuntime?.Session.GroupId);
+            var reloadState = nextState with { Runtime = refreshedActiveRuntime };
+            var plan = RuntimeReloadPlanner.CreatePlan(currentState, reloadState, _overlayController?.IsVisible == true);
 
             _activeConfigPath = nextState.ConfigPath;
             _activeConfig = nextState.Config;
-            _configuredRuntime = nextState.Runtime;
+            _configuredRuntimes = nextState.Runtimes;
+            _configuredRuntime = refreshedActiveRuntime ?? nextState.Runtime;
 
             switch (plan.WatcherAction)
             {
@@ -564,17 +575,34 @@ public sealed class CoreHost : IDisposable
             {
                 _overlayController?.Hide();
             }
-            else if (plan.OverlayAction == RuntimeOverlayAction.RefreshVisibleOverlay && _lastOverlayAnchorPoint is System.Drawing.Point anchorPoint && _overlayController?.IsVisible == true)
+            else if (plan.OverlayAction == RuntimeOverlayAction.RefreshVisibleOverlay
+                && _lastOverlayAnchorPoint is System.Drawing.Point anchorPoint
+                && _lastOverlayAnchorBounds is System.Drawing.Rectangle anchorBounds
+                && _overlayController?.IsVisible == true)
             {
-                _overlayController.Update(anchorPoint, plan.OverlayDirection, plan.OverlayItems);
+                _overlayController.Update(anchorPoint, anchorBounds, plan.OverlayDirection, plan.OverlayItems);
             }
 
-            _writer.WriteLine($"core config-reload runtime={(nextState.Runtime is null ? "none" : nextState.Runtime.Session.GroupId)} watcher={plan.WatcherAction} overlay={plan.OverlayAction}");
+            _writer.WriteLine($"core config-reload runtime={(_configuredRuntime is null ? "none" : _configuredRuntime.Session.GroupId)} watcher={plan.WatcherAction} overlay={plan.OverlayAction}");
         }
         catch (ConfigStoreException ex)
         {
             _writer.WriteLine($"core config-reload failed message={ex.Message}");
         }
+    }
+
+    private static ConfiguredGroupRuntime? ResolveReloadRuntime(IReadOnlyList<ConfiguredGroupRuntime> runtimes, string? preferredGroupId)
+    {
+        if (!string.IsNullOrWhiteSpace(preferredGroupId))
+        {
+            var matchingRuntime = runtimes.FirstOrDefault(runtime => string.Equals(runtime.Session.GroupId, preferredGroupId, StringComparison.Ordinal));
+            if (matchingRuntime is not null)
+            {
+                return matchingRuntime;
+            }
+        }
+
+        return runtimes.FirstOrDefault();
     }
 
     private IOverlayController EnsureOverlayController()
@@ -594,6 +622,7 @@ public sealed class CoreHost : IDisposable
     {
         _writer.WriteLine("m0-demo overlay-closed");
         _lastOverlayAnchorPoint = null;
+        _lastOverlayAnchorBounds = null;
         if (_configuredRuntime is not null)
         {
             _configuredRuntime.Session.VisualState = GroupVisualState.Idle;
@@ -641,6 +670,21 @@ public sealed class CoreHost : IDisposable
         }
 
         return runtime.LaunchTargets.Skip(1).ElementAtOrDefault(childIndex);
+    }
+
+    private ConfiguredGroupRuntime? ResolveRuntimeForHit(DesktopIconSnapshot hit)
+    {
+        return _configuredRuntimes.FirstOrDefault(runtime => IsAnchorHit(runtime, hit));
+    }
+
+    private static System.Drawing.Rectangle BuildOverlayAnchorBounds(DesktopIconSnapshot hit)
+    {
+        return new System.Drawing.Rectangle(0, 0, Math.Max(hit.Width, 1), Math.Max(hit.Height, 1));
+    }
+
+    private static System.Drawing.Point ResolveOverlayAnchorCenter(DesktopIconSnapshot hit)
+    {
+        return new System.Drawing.Point(hit.Left + (hit.Width / 2), hit.Top + (hit.Height / 2));
     }
 
     private static OverlayDirection ResolveOverlayDirection()

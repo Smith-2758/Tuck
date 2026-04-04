@@ -65,6 +65,11 @@ public sealed class DesktopContextResolver
 
     public DesktopIconSnapshot? ResolveAtScreenPoint(int screenX, int screenY)
     {
+        if (!DesktopWindowClassifier.IsDesktopPoint(screenX, screenY))
+        {
+            return null;
+        }
+
         var icons = CaptureDesktopIcons();
         return DesktopHitTester.HitTest(icons, screenX, screenY);
     }

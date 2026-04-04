@@ -39,9 +39,11 @@ public sealed class CoreHostHotReloadTests : IDisposable
         var fakeOverlay = new FakeOverlayController();
         SetField(host, "_activeConfigPath", _configPath);
         SetField(host, "_activeConfig", initialConfig);
+        SetField(host, "_configuredRuntimes", GroupSessionFactory.CreateEnabled(initialConfig));
         SetField(host, "_configuredRuntime", GroupSessionFactory.CreateFirstEnabled(initialConfig));
         SetField(host, "_overlayController", fakeOverlay);
         SetField(host, "_lastOverlayAnchorPoint", new Point(320, 240));
+        SetField(host, "_lastOverlayAnchorBounds", new Rectangle(0, 0, 72, 80));
         SetField(host, "_configReloadPending", true);
         SetField(host, "_lastConfigReloadSignalAt", DateTimeOffset.UtcNow - TimeSpan.FromSeconds(1));
 
@@ -70,6 +72,7 @@ public sealed class CoreHostHotReloadTests : IDisposable
         var currentRuntime = GroupSessionFactory.CreateFirstEnabled(initialConfig);
         SetField(host, "_activeConfigPath", _configPath);
         SetField(host, "_activeConfig", initialConfig);
+        SetField(host, "_configuredRuntimes", GroupSessionFactory.CreateEnabled(initialConfig));
         SetField(host, "_configuredRuntime", currentRuntime);
         SetField(host, "_configReloadPending", true);
         SetField(host, "_lastConfigReloadSignalAt", DateTimeOffset.UtcNow - TimeSpan.FromSeconds(1));
@@ -93,6 +96,7 @@ public sealed class CoreHostHotReloadTests : IDisposable
         using var host = new CoreHost(new CoreRuntimeOptions(CoreRuntimeMode.M0Demo), TextWriter.Null);
         SetField(host, "_activeConfigPath", _configPath);
         SetField(host, "_activeConfig", initialConfig);
+        SetField(host, "_configuredRuntimes", GroupSessionFactory.CreateEnabled(initialConfig));
         SetField(host, "_configuredRuntime", GroupSessionFactory.CreateFirstEnabled(initialConfig));
 
         InvokeNonPublic(host, "HandleConfigFileChanged", null, new ConfigFileChangedEvent(_configPath, DateTimeOffset.UtcNow - TimeSpan.FromSeconds(1)));
@@ -170,6 +174,75 @@ public sealed class CoreHostHotReloadTests : IDisposable
         Assert.Equal("Chrome", secondChild!.Name);
     }
 
+    [Fact]
+    public void ResolveRuntimeForHit_returns_matching_group_even_when_group_is_not_first_enabled()
+    {
+        using var host = new CoreHost(new CoreRuntimeOptions(CoreRuntimeMode.M0Demo), TextWriter.Null);
+        var config = new AppConfig(
+            "1.0.0",
+            "1.0.0",
+            new GlobalSettings(true, true, 180, 24, LogLevel.Info, CollapseMode.AutoOnLeaveOrBlankClick, ExpandDirection.Right),
+            [
+                new GroupConfig(
+                    "grp-office",
+                    "Office",
+                    true,
+                    ExpandDirection.Right,
+                    CollapseMode.AutoOnLeaveOrBlankClick,
+                    new AnchorPolicy(AnchorSource.FirstItem, true, true),
+                    new DesktopBinding(_tempDirectory, Path.Combine(_tempDirectory, "Word.lnk"), "Word.lnk", @"C:\Apps\Word.exe"),
+                    [
+                        CreateItem("Word", "Word.lnk", @"C:\Apps\Word.exe", 0),
+                        CreateItem("Excel", "Excel.lnk", @"C:\Apps\Excel.exe", 1)
+                    ],
+                    new RuntimeState(GroupHealthStatus.Healthy, null, null, null, null, null, false, null)),
+                new GroupConfig(
+                    "grp-creative",
+                    "Creative",
+                    true,
+                    ExpandDirection.Left,
+                    CollapseMode.AutoOnLeaveOrBlankClick,
+                    new AnchorPolicy(AnchorSource.FirstItem, true, true),
+                    new DesktopBinding(_tempDirectory, Path.Combine(_tempDirectory, "Figma.lnk"), "Figma.lnk", @"C:\Apps\Figma.exe"),
+                    [
+                        CreateItem("Figma", "Figma.lnk", @"C:\Apps\Figma.exe", 0),
+                        CreateItem("Photoshop", "Photoshop.lnk", @"C:\Apps\Photoshop.exe", 1)
+                    ],
+                    new RuntimeState(GroupHealthStatus.Healthy, null, null, null, null, null, false, null))
+            ]);
+
+        SetField(host, "_activeConfig", config);
+        SetField(host, "_configuredRuntimes", GroupSessionFactory.CreateEnabled(config));
+
+        var hit = new DesktopIconSnapshot("Figma", "Figma", 0, 0, 32, 32);
+        var runtime = (ConfiguredGroupRuntime?)InvokeNonPublic(host, "ResolveRuntimeForHit", hit);
+
+        Assert.NotNull(runtime);
+        Assert.Equal("grp-creative", runtime!.Session.GroupId);
+    }
+
+    [Fact]
+    public void BuildOverlayAnchorBounds_uses_desktop_icon_size()
+    {
+        using var host = new CoreHost(new CoreRuntimeOptions(CoreRuntimeMode.M0Demo), TextWriter.Null);
+        var hit = new DesktopIconSnapshot("Word", "Word", 120, 240, 72, 80);
+
+        var bounds = (Rectangle)InvokeNonPublic(host, "BuildOverlayAnchorBounds", hit)!;
+
+        Assert.Equal(new Rectangle(0, 0, 72, 80), bounds);
+    }
+
+    [Fact]
+    public void ResolveOverlayAnchorCenter_uses_hit_icon_center_instead_of_wheel_point()
+    {
+        using var host = new CoreHost(new CoreRuntimeOptions(CoreRuntimeMode.M0Demo), TextWriter.Null);
+        var hit = new DesktopIconSnapshot("Word", "Word", 100, 200, 72, 80);
+
+        var center = (Point)InvokeNonPublic(host, "ResolveOverlayAnchorCenter", hit)!;
+
+        Assert.Equal(new Point(136, 240), center);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempDirectory))
@@ -245,18 +318,21 @@ public sealed class CoreHostHotReloadTests : IDisposable
 
         public Point LastAnchorCenter { get; private set; }
 
+        public Rectangle LastAnchorBounds { get; private set; }
+
         public OverlayDirection LastDirection { get; private set; }
 
         public IReadOnlyList<OverlayDisplayItem> LastItems { get; private set; } = Array.Empty<OverlayDisplayItem>();
 
-        public void Show(Point anchorCenter, OverlayDirection direction, IReadOnlyList<OverlayDisplayItem> items)
+        public void Show(Point anchorCenter, Rectangle anchorBounds, OverlayDirection direction, IReadOnlyList<OverlayDisplayItem> items)
         {
         }
 
-        public void Update(Point anchorCenter, OverlayDirection direction, IReadOnlyList<OverlayDisplayItem> items)
+        public void Update(Point anchorCenter, Rectangle anchorBounds, OverlayDirection direction, IReadOnlyList<OverlayDisplayItem> items)
         {
             UpdateCallCount++;
             LastAnchorCenter = anchorCenter;
+            LastAnchorBounds = anchorBounds;
             LastDirection = direction;
             LastItems = items;
         }

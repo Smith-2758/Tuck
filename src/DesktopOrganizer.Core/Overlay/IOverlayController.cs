@@ -10,9 +10,9 @@ public interface IOverlayController : IDisposable
 
     bool IsVisible { get; }
 
-    void Show(Point anchorCenter, OverlayDirection direction, IReadOnlyList<OverlayDisplayItem> items);
+    void Show(Point anchorCenter, Rectangle anchorBounds, OverlayDirection direction, IReadOnlyList<OverlayDisplayItem> items);
 
-    void Update(Point anchorCenter, OverlayDirection direction, IReadOnlyList<OverlayDisplayItem> items);
+    void Update(Point anchorCenter, Rectangle anchorBounds, OverlayDirection direction, IReadOnlyList<OverlayDisplayItem> items);
 
     void SavePreview(string outputPath);
 

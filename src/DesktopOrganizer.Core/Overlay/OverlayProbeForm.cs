@@ -31,9 +31,14 @@ public sealed class OverlayProbeForm : Form, IOverlayWindow
     public new event EventHandler? Closed;
 
     public OverlayProbeForm(Point anchorCenter, OverlayDirection direction = OverlayDirection.Right)
+        : this(anchorCenter, new Rectangle(0, 0, 64, 64), direction)
+    {
+    }
+
+    public OverlayProbeForm(Point anchorCenter, Rectangle anchorBounds, OverlayDirection direction = OverlayDirection.Right)
         : this(
             anchorCenter,
-            OverlaySceneFactory.Create(new Rectangle(0, 0, 64, 64), 3, 24, 16, direction),
+            OverlaySceneFactory.Create(anchorBounds, 3, 24, 16, direction),
             [new OverlayDisplayItem("Probe 1", null), new OverlayDisplayItem("Probe 2", null), new OverlayDisplayItem("Probe 3", null)],
             new OverlayTransparentRenderer(),
             new OverlayHitZonePolicy())
@@ -41,7 +46,12 @@ public sealed class OverlayProbeForm : Form, IOverlayWindow
     }
 
     public OverlayProbeForm(Point anchorCenter, OverlayDirection direction, IReadOnlyList<OverlayDisplayItem> items)
-        : this(anchorCenter, OverlaySceneFactory.Create(new Rectangle(0, 0, 64, 64), Math.Max(items.Count, 1), 24, 16, direction), items, new OverlayTransparentRenderer(), new OverlayHitZonePolicy())
+        : this(anchorCenter, new Rectangle(0, 0, 64, 64), direction, items)
+    {
+    }
+
+    public OverlayProbeForm(Point anchorCenter, Rectangle anchorBounds, OverlayDirection direction, IReadOnlyList<OverlayDisplayItem> items)
+        : this(anchorCenter, OverlaySceneFactory.Create(anchorBounds, Math.Max(items.Count, 1), 24, 16, direction), items, new OverlayTransparentRenderer(), new OverlayHitZonePolicy())
     {
     }
 

@@ -33,7 +33,8 @@ public sealed class ConfiguredRuntimeLoader
         var resolvedPath = ResolveConfigPath(configuredPath);
         var store = new ConfigStore(resolvedPath);
         var config = await store.LoadAsync(cancellationToken).ConfigureAwait(false);
-        var runtime = GroupSessionFactory.CreateFirstEnabled(config);
-        return new LoadedConfiguredState(resolvedPath, config, runtime);
+        var runtimes = GroupSessionFactory.CreateEnabled(config);
+        var runtime = runtimes.FirstOrDefault();
+        return new LoadedConfiguredState(resolvedPath, config, runtimes, runtime);
     }
 }

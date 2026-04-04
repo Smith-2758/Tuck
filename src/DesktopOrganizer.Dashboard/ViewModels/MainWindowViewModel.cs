@@ -2,6 +2,7 @@ using DesktopOrganizer.Dashboard.Services;
 using DesktopOrganizer.Shared.Configuration;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Windows.Media;
 
 namespace DesktopOrganizer.Dashboard.ViewModels;
 
@@ -14,11 +15,13 @@ public sealed class MainWindowViewModel : ViewModelBase
     private GroupDetailsViewModel _groupDetails = GroupDetailsViewModel.Empty;
     private AppConfig? _config;
     private bool _isLoaded;
+    private bool _hasPendingChanges;
+    private GroupDetailsViewModel? _trackedGroupDetails;
 
     public MainWindowViewModel(DashboardConfigService configService, IShortcutIconResolver? shortcutIconResolver = null)
     {
         _configService = configService;
-        _shortcutIconResolver = shortcutIconResolver;
+        _shortcutIconResolver = shortcutIconResolver ?? new ShortcutMetadataResolver();
     }
 
     public string ConfigPath => _configService.ConfigPath;
@@ -57,6 +60,12 @@ public sealed class MainWindowViewModel : ViewModelBase
         private set => SetProperty(ref _isLoaded, value);
     }
 
+    public bool HasPendingChanges
+    {
+        get => _hasPendingChanges;
+        private set => SetProperty(ref _hasPendingChanges, value);
+    }
+
     public GroupDetailsViewModel GroupDetails
     {
         get => _groupDetails;
@@ -68,6 +77,7 @@ public sealed class MainWindowViewModel : ViewModelBase
         var selectedGroupId = _selectedGroup?.Id;
         var selectedItemId = _selectedItem?.Id;
         var pendingGroupDetails = CapturePendingSelectedGroupDetails();
+        var hadPendingChanges = pendingGroupDetails is not null;
 
         _config = await _configService.LoadAsync(cancellationToken);
         if (pendingGroupDetails is not null)
@@ -84,7 +94,7 @@ public sealed class MainWindowViewModel : ViewModelBase
         Groups.Clear();
         foreach (var group in _config.Groups)
         {
-            Groups.Add(new GroupListItemViewModel(group.Id, group.Name, group.Enabled, group.RuntimeState.Status.ToString()));
+            Groups.Add(BuildGroupListItem(group));
         }
 
         IsLoaded = true;
@@ -93,6 +103,7 @@ public sealed class MainWindowViewModel : ViewModelBase
                 ?? Groups.FirstOrDefault(),
             commitCurrentSelection: false,
             preferredSelectedItemId: selectedItemId);
+        HasPendingChanges = hadPendingChanges;
     }
 
     public void CreateGroup()
@@ -118,9 +129,10 @@ public sealed class MainWindowViewModel : ViewModelBase
             Groups = _config.Groups.Concat([newGroup]).ToArray(),
         };
 
-        var newListItem = new GroupListItemViewModel(newGroup.Id, newGroup.Name, newGroup.Enabled, newGroup.RuntimeState.Status.ToString());
+        var newListItem = BuildGroupListItem(newGroup);
         Groups.Add(newListItem);
         SelectedGroup = newListItem;
+        HasPendingChanges = true;
     }
 
     public void DeleteSelectedGroup()
@@ -144,10 +156,12 @@ public sealed class MainWindowViewModel : ViewModelBase
         if (Groups.Count == 0)
         {
             GroupDetails = GroupDetailsViewModel.Empty;
+            HasPendingChanges = true;
             return;
         }
 
         SelectedGroup = Groups[Math.Clamp(removeIndex - 1, 0, Groups.Count - 1)];
+        HasPendingChanges = true;
     }
 
     public void UpdateGroupName(string name)
@@ -158,20 +172,16 @@ public sealed class MainWindowViewModel : ViewModelBase
         }
 
         GroupDetails.Name = name;
-        SelectedGroup.Name = name;
-        CommitSelectedGroupDetails();
     }
 
     public void UpdateExpandDirection(ExpandDirection expandDirection)
     {
         GroupDetails.ExpandDirection = expandDirection;
-        CommitSelectedGroupDetails();
     }
 
     public void UpdateCollapseMode(CollapseMode collapseMode)
     {
         GroupDetails.CollapseMode = collapseMode;
-        CommitSelectedGroupDetails();
     }
 
     public async Task SaveAsync(CancellationToken cancellationToken)
@@ -179,6 +189,7 @@ public sealed class MainWindowViewModel : ViewModelBase
         EnsureConfigLoaded();
         CommitSelectedGroupDetails();
         await _configService.SaveAsync(_config!, cancellationToken);
+        HasPendingChanges = false;
     }
 
     public void AddItem(ShortcutItemDraft draft)
@@ -204,6 +215,7 @@ public sealed class MainWindowViewModel : ViewModelBase
         RefreshItemAnchors();
         SelectedItem = item;
         CommitSelectedGroupDetails();
+        HasPendingChanges = true;
     }
 
     public void RemoveSelectedItem()
@@ -227,6 +239,7 @@ public sealed class MainWindowViewModel : ViewModelBase
             ? null
             : GroupDetails.Items[Math.Clamp(removeIndex - 1, 0, GroupDetails.Items.Count - 1)];
         CommitSelectedGroupDetails();
+        HasPendingChanges = true;
     }
 
     public void MoveSelectedItemUp()
@@ -257,6 +270,7 @@ public sealed class MainWindowViewModel : ViewModelBase
         GroupDetails.Items.Move(currentIndex, targetIndex);
         RefreshItemAnchors();
         CommitSelectedGroupDetails();
+        HasPendingChanges = true;
     }
 
     private GroupDetailsViewModel BuildGroupDetails(string groupId)
@@ -287,6 +301,29 @@ public sealed class MainWindowViewModel : ViewModelBase
         return new GroupDetailsViewModel(group.Id, group.Name, group.ExpandDirection, group.CollapseMode, itemViewModels);
     }
 
+    private GroupListItemViewModel BuildGroupListItem(GroupConfig group)
+    {
+        return new GroupListItemViewModel(
+            group.Id,
+            group.Name,
+            group.Enabled,
+            group.RuntimeState.Status.ToString(),
+            ResolveAnchorIcon(group));
+    }
+
+    private ImageSource? ResolveAnchorIcon(GroupConfig group)
+    {
+        var anchorItem = group.Items
+            .Where(item => item.Enabled)
+            .OrderBy(item => item.Order)
+            .ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault();
+
+        return anchorItem is null
+            ? null
+            : _shortcutIconResolver?.ResolveIcon(anchorItem.ShortcutPath, anchorItem.TargetPath);
+    }
+
     private void SelectGroup(GroupListItemViewModel? value, bool commitCurrentSelection, string? preferredSelectedItemId)
     {
         if (EqualityComparer<GroupListItemViewModel?>.Default.Equals(_selectedGroup, value))
@@ -302,7 +339,9 @@ public sealed class MainWindowViewModel : ViewModelBase
         _selectedGroup = value;
         OnPropertyChanged(nameof(SelectedGroup));
         OnPropertyChanged(nameof(HasSelectedGroup));
+        DetachGroupDetailsTracking();
         GroupDetails = value is null ? GroupDetailsViewModel.Empty : BuildGroupDetails(value.Id);
+        AttachGroupDetailsTracking(GroupDetails);
 
         SelectedItem = string.IsNullOrWhiteSpace(preferredSelectedItemId)
             ? GroupDetails.Items.FirstOrDefault()
@@ -344,6 +383,8 @@ public sealed class MainWindowViewModel : ViewModelBase
 
         _config = _config with { Groups = updatedGroups };
         _selectedGroup.Name = GroupDetails.Name;
+        var updatedGroup = updatedGroups.First(group => string.Equals(group.Id, _selectedGroup.Id, StringComparison.Ordinal));
+        _selectedGroup.AnchorIcon = ResolveAnchorIcon(updatedGroup);
     }
 
     private PendingGroupDetails? CapturePendingSelectedGroupDetails()
@@ -483,6 +524,7 @@ public sealed class MainWindowViewModel : ViewModelBase
         GroupDetails.Items.Move(currentIndex, targetIndex);
         RefreshItemAnchors();
         CommitSelectedGroupDetails();
+        HasPendingChanges = true;
     }
 
     private void RefreshItemAnchors()
@@ -490,6 +532,44 @@ public sealed class MainWindowViewModel : ViewModelBase
         for (var index = 0; index < GroupDetails.Items.Count; index++)
         {
             GroupDetails.Items[index].IsAnchor = index == 0;
+        }
+    }
+
+    private void AttachGroupDetailsTracking(GroupDetailsViewModel groupDetails)
+    {
+        _trackedGroupDetails = groupDetails;
+        _trackedGroupDetails.PropertyChanged += HandleGroupDetailsPropertyChanged;
+    }
+
+    private void DetachGroupDetailsTracking()
+    {
+        if (_trackedGroupDetails is null)
+        {
+            return;
+        }
+
+        _trackedGroupDetails.PropertyChanged -= HandleGroupDetailsPropertyChanged;
+        _trackedGroupDetails = null;
+    }
+
+    private void HandleGroupDetailsPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (_selectedGroup is null)
+        {
+            return;
+        }
+
+        if (string.Equals(e.PropertyName, nameof(GroupDetailsViewModel.Name), StringComparison.Ordinal))
+        {
+            _selectedGroup.Name = GroupDetails.Name;
+            HasPendingChanges = true;
+            return;
+        }
+
+        if (string.Equals(e.PropertyName, nameof(GroupDetailsViewModel.ExpandDirection), StringComparison.Ordinal)
+            || string.Equals(e.PropertyName, nameof(GroupDetailsViewModel.CollapseMode), StringComparison.Ordinal))
+        {
+            HasPendingChanges = true;
         }
     }
 

@@ -4,15 +4,19 @@ namespace DesktopOrganizer.Core.Overlay;
 
 public sealed class OverlayWindowController : IOverlayController
 {
-    private readonly Func<Point, OverlayDirection, IReadOnlyList<OverlayDisplayItem>, IOverlayWindow> _formFactory;
+    private readonly Func<Point, OverlayDirection, IReadOnlyList<OverlayDisplayItem>, Rectangle, IOverlayWindow> _formFactory;
     private IOverlayWindow? _form;
+    private Point? _lastAnchorCenter;
+    private Rectangle? _lastAnchorBounds;
+    private OverlayDirection? _lastDirection;
+    private IReadOnlyList<OverlayDisplayItem> _lastItems = Array.Empty<OverlayDisplayItem>();
 
     public OverlayWindowController()
-        : this((anchorCenter, direction, items) => new OverlayProbeForm(anchorCenter, direction, items))
+        : this((anchorCenter, direction, items, anchorBounds) => new OverlayProbeForm(anchorCenter, anchorBounds, direction, items))
     {
     }
 
-    public OverlayWindowController(Func<Point, OverlayDirection, IReadOnlyList<OverlayDisplayItem>, IOverlayWindow> formFactory)
+    public OverlayWindowController(Func<Point, OverlayDirection, IReadOnlyList<OverlayDisplayItem>, Rectangle, IOverlayWindow> formFactory)
     {
         _formFactory = formFactory;
     }
@@ -23,30 +27,40 @@ public sealed class OverlayWindowController : IOverlayController
 
     public bool IsVisible => _form is not null && !_form.IsDisposed;
 
-    public void Show(Point anchorCenter, OverlayDirection direction, IReadOnlyList<OverlayDisplayItem> items)
+    public void Show(Point anchorCenter, Rectangle anchorBounds, OverlayDirection direction, IReadOnlyList<OverlayDisplayItem> items)
     {
         if (IsVisible)
         {
-            Update(anchorCenter, direction, items);
+            Update(anchorCenter, anchorBounds, direction, items);
             return;
         }
 
-        _form = _formFactory(anchorCenter, direction, items);
+        _form = _formFactory(anchorCenter, direction, items, anchorBounds);
         _form.ChildInvoked += HandleChildInvoked;
         _form.Closed += HandleFormClosed;
+        RecordState(anchorCenter, anchorBounds, direction, items);
         _form.Show();
     }
 
-    public void Update(Point anchorCenter, OverlayDirection direction, IReadOnlyList<OverlayDisplayItem> items)
+    public void Update(Point anchorCenter, Rectangle anchorBounds, OverlayDirection direction, IReadOnlyList<OverlayDisplayItem> items)
     {
         if (!IsVisible)
         {
-            Show(anchorCenter, direction, items);
+            Show(anchorCenter, anchorBounds, direction, items);
+            return;
+        }
+
+        if (_lastAnchorCenter == anchorCenter
+            && _lastAnchorBounds == anchorBounds
+            && _lastDirection == direction
+            && OverlayItemsEqual(_lastItems, items))
+        {
             return;
         }
 
         _form!.SetItems(items);
-        _form!.UpdateScene(anchorCenter, OverlaySceneFactory.Create(new Rectangle(0, 0, 64, 64), Math.Max(items.Count, 1), 24, 16, direction));
+        _form!.UpdateScene(anchorCenter, OverlaySceneFactory.Create(anchorBounds, Math.Max(items.Count, 1), 24, 16, direction));
+        RecordState(anchorCenter, anchorBounds, direction, items);
     }
 
     public void SavePreview(string outputPath)
@@ -78,6 +92,11 @@ public sealed class OverlayWindowController : IOverlayController
             _form.Dispose();
             _form = null;
         }
+
+        _lastAnchorCenter = null;
+        _lastAnchorBounds = null;
+        _lastDirection = null;
+        _lastItems = Array.Empty<OverlayDisplayItem>();
     }
 
     private void HandleChildInvoked(int childIndex)
@@ -94,6 +113,38 @@ public sealed class OverlayWindowController : IOverlayController
             _form = null;
         }
 
+        _lastAnchorCenter = null;
+        _lastAnchorBounds = null;
+        _lastDirection = null;
+        _lastItems = Array.Empty<OverlayDisplayItem>();
+
         Closed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void RecordState(Point anchorCenter, Rectangle anchorBounds, OverlayDirection direction, IReadOnlyList<OverlayDisplayItem> items)
+    {
+        _lastAnchorCenter = anchorCenter;
+        _lastAnchorBounds = anchorBounds;
+        _lastDirection = direction;
+        _lastItems = items.ToArray();
+    }
+
+    private static bool OverlayItemsEqual(IReadOnlyList<OverlayDisplayItem> left, IReadOnlyList<OverlayDisplayItem> right)
+    {
+        if (left.Count != right.Count)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < left.Count; index++)
+        {
+            if (!string.Equals(left[index].Label, right[index].Label, StringComparison.Ordinal)
+                || !string.Equals(left[index].IconPath, right[index].IconPath, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

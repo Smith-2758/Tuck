@@ -129,6 +129,21 @@ public sealed class MainWindowViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task Editing_group_details_directly_marks_view_model_as_having_pending_changes()
+    {
+        var configStore = new ConfigStore(_configPath);
+        await configStore.SaveAsync(CreateConfig(), CancellationToken.None);
+
+        var service = new DashboardConfigService(_configPath);
+        var viewModel = new MainWindowViewModel(service);
+
+        await viewModel.LoadAsync(CancellationToken.None);
+        viewModel.GroupDetails.Name = "Office Draft";
+
+        Assert.True(viewModel.HasPendingChanges);
+    }
+
+    [Fact]
     public async Task SaveAsync_preserves_pending_edits_after_switching_selected_group()
     {
         var configStore = new ConfigStore(_configPath);
@@ -145,8 +160,9 @@ public sealed class MainWindowViewModelTests : IDisposable
         await viewModel.SaveAsync(CancellationToken.None);
 
         var reloaded = await new ConfigStore(_configPath).LoadAsync(CancellationToken.None);
-        Assert.Equal("Office Reloaded", reloaded.Groups[0].Name);
-        Assert.Equal(ExpandDirection.Center, reloaded.Groups[0].ExpandDirection);
+        var updatedOfficeGroup = Assert.Single(reloaded.Groups.Where(group => group.Id == "grp-office"));
+        Assert.Equal("Office Reloaded", updatedOfficeGroup.Name);
+        Assert.Equal(ExpandDirection.Center, updatedOfficeGroup.ExpandDirection);
     }
 
     [Fact]
@@ -234,6 +250,37 @@ public sealed class MainWindowViewModelTests : IDisposable
         await viewModel.LoadAsync(CancellationToken.None);
 
         Assert.All(viewModel.GroupDetails.Items, item => Assert.NotNull(item.Icon));
+    }
+
+    [Fact]
+    public async Task LoadAsync_populates_icons_for_items_loaded_from_config_with_default_resolver_path()
+    {
+        var configStore = new ConfigStore(_configPath);
+        await configStore.SaveAsync(CreateConfigWithRealExecutablePaths(), CancellationToken.None);
+
+        var viewModel = new MainWindowViewModel(new DashboardConfigService(_configPath));
+
+        await viewModel.LoadAsync(CancellationToken.None);
+
+        Assert.All(viewModel.GroupDetails.Items, item => Assert.NotNull(item.Icon));
+    }
+
+    [Fact]
+    public async Task LoadAsync_populates_anchor_icon_for_group_list_items()
+    {
+        var configStore = new ConfigStore(_configPath);
+        await configStore.SaveAsync(CreateConfigWithTwoGroups(), CancellationToken.None);
+
+        var anchorIcon = new DrawingImage();
+        var viewModel = new MainWindowViewModel(
+            new DashboardConfigService(_configPath),
+            new FakeShortcutIconResolver(anchorIcon));
+
+        await viewModel.LoadAsync(CancellationToken.None);
+
+        var anchorIconProperty = typeof(GroupListItemViewModel).GetProperty("AnchorIcon");
+        Assert.NotNull(anchorIconProperty);
+        Assert.All(viewModel.Groups, group => Assert.Same(anchorIcon, anchorIconProperty!.GetValue(group)));
     }
 
     [Fact]
@@ -346,6 +393,24 @@ public sealed class MainWindowViewModelTests : IDisposable
         Assert.Equal(@"C:\Program Files\PowerPoint\powerpnt.exe", reloaded.Groups[0].DesktopBinding.LastKnownAnchorTargetPath);
     }
 
+    [Fact]
+    public async Task SaveAsync_preserves_group_order_when_saving_non_first_group()
+    {
+        var configStore = new ConfigStore(_configPath);
+        await configStore.SaveAsync(CreateConfigWithTwoGroups(), CancellationToken.None);
+
+        var viewModel = new MainWindowViewModel(new DashboardConfigService(_configPath));
+        await viewModel.LoadAsync(CancellationToken.None);
+        viewModel.SelectedGroup = viewModel.Groups[1];
+
+        await viewModel.SaveAsync(CancellationToken.None);
+
+        var reloaded = await new ConfigStore(_configPath).LoadAsync(CancellationToken.None);
+        Assert.Equal("grp-office", reloaded.Groups[0].Id);
+        Assert.Equal("grp-creative", reloaded.Groups[1].Id);
+        Assert.Equal("Figma.lnk", reloaded.Groups[1].DesktopBinding.LastKnownAnchorShortcutName);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempDirectory))
@@ -435,6 +500,33 @@ public sealed class MainWindowViewModelTests : IDisposable
                     new RuntimeState(GroupHealthStatus.Healthy, null, null, null, null, null, false, null))
             ]
         };
+    }
+
+    private static AppConfig CreateConfigWithRealExecutablePaths()
+    {
+        var notepadPath = Path.Combine(Environment.SystemDirectory, "notepad.exe");
+        var writePath = Path.Combine(Environment.SystemDirectory, "write.exe");
+        var secondaryPath = File.Exists(writePath) ? writePath : notepadPath;
+
+        return new AppConfig(
+            "1.0.0",
+            "1.0.0",
+            new GlobalSettings(true, true, 180, 24, LogLevel.Info, CollapseMode.AutoOnLeaveOrBlankClick, ExpandDirection.Right),
+            [
+                new GroupConfig(
+                    "grp-office",
+                    "Office",
+                    true,
+                    ExpandDirection.Left,
+                    CollapseMode.ManualByWheel,
+                    new AnchorPolicy(AnchorSource.FirstItem, true, true),
+                    new DesktopBinding(@"C:\Users\Test\Desktop", @"C:\Users\Test\Desktop\Notepad.lnk", "Notepad.lnk", notepadPath),
+                    [
+                        new ItemConfig("item-notepad", "Notepad", ItemType.Shortcut, @"C:\Users\Test\Desktop\Notepad.lnk", notepadPath, string.Empty, Environment.SystemDirectory, IconSource.Shortcut, true, 0),
+                        new ItemConfig("item-write", "Write", ItemType.Shortcut, @"C:\Users\Test\Desktop\Write.lnk", secondaryPath, string.Empty, Environment.SystemDirectory, IconSource.Shortcut, true, 1),
+                    ],
+                    new RuntimeState(GroupHealthStatus.Healthy, null, null, null, null, null, false, null))
+            ]);
     }
 
     private sealed class FakeShortcutIconResolver : IShortcutIconResolver
