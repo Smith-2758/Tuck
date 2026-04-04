@@ -1,11 +1,16 @@
 using DesktopOrganizer.Dashboard.ViewModels;
+using System.Drawing;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace DesktopOrganizer.Dashboard.Services;
 
-public sealed class ShortcutMetadataResolver
+public sealed class ShortcutMetadataResolver : IShortcutIconResolver
 {
     public ShortcutItemDraft Resolve(string shortcutPath)
     {
@@ -23,12 +28,16 @@ public sealed class ShortcutMetadataResolver
             var arguments = ReadString(buffer => shellLink.GetArguments(buffer, buffer.Capacity));
             var workingDirectory = ReadString(buffer => shellLink.GetWorkingDirectory(buffer, buffer.Capacity));
 
+            var iconPath = ReadString(buffer => shellLink.GetIconLocation(buffer, buffer.Capacity, out _));
+            var icon = ResolveIconInternal(expandedShortcutPath, targetPath, iconPath);
+
             return new ShortcutItemDraft(
                 Path.GetFileNameWithoutExtension(expandedShortcutPath),
                 expandedShortcutPath,
                 string.IsNullOrWhiteSpace(targetPath) ? expandedShortcutPath : targetPath,
                 arguments,
-                string.IsNullOrWhiteSpace(workingDirectory) ? null : workingDirectory);
+                string.IsNullOrWhiteSpace(workingDirectory) ? null : workingDirectory,
+                icon);
         }
         finally
         {
@@ -38,6 +47,95 @@ public sealed class ShortcutMetadataResolver
             }
         }
     }
+
+    public ImageSource? ResolveIcon(string? shortcutPath, string targetPath)
+    {
+        return ResolveIconInternal(shortcutPath, targetPath, null);
+    }
+
+    private ImageSource? ResolveIconInternal(string? shortcutPath, string? targetPath, string? iconPath)
+    {
+        try
+        {
+            Icon? icon = null;
+
+            // Try icon location from shortcut first
+            if (!string.IsNullOrWhiteSpace(iconPath))
+            {
+                var parts = iconPath.Split(',');
+                var path = parts[0];
+                var index = parts.Length > 1 && int.TryParse(parts[1], out var i) ? i : 0;
+
+                if (File.Exists(path))
+                {
+                    icon = ExtractIconFromFile(path, index);
+                }
+            }
+
+            // Try target executable
+            if (icon == null && !string.IsNullOrWhiteSpace(targetPath) && File.Exists(targetPath))
+            {
+                icon = Icon.ExtractAssociatedIcon(targetPath);
+            }
+
+            // Try shortcut file itself
+            if (icon == null && !string.IsNullOrWhiteSpace(shortcutPath) && File.Exists(shortcutPath))
+            {
+                icon = Icon.ExtractAssociatedIcon(shortcutPath);
+            }
+
+            return icon != null ? ConvertToImageSource(icon) : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static Icon? ExtractIconFromFile(string path, int index)
+    {
+        try
+        {
+            var iconPtr = ExtractIcon(IntPtr.Zero, path, index);
+            return iconPtr != IntPtr.Zero ? Icon.FromHandle(iconPtr) : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static ImageSource? ConvertToImageSource(Icon icon)
+    {
+        try
+        {
+            var bitmap = icon.ToBitmap();
+            var hBitmap = bitmap.GetHbitmap();
+
+            try
+            {
+                return Imaging.CreateBitmapSourceFromHBitmap(
+                    hBitmap,
+                    IntPtr.Zero,
+                    Int32Rect.Empty,
+                    BitmapSizeOptions.FromEmptyOptions());
+            }
+            finally
+            {
+                DeleteObject(hBitmap);
+            }
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr ExtractIcon(IntPtr hInst, string lpszExeFileName, int nIconIndex);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(IntPtr hObject);
 
     private static string ReadString(Func<StringBuilder, int> read)
     {

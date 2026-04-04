@@ -8,15 +8,17 @@ namespace DesktopOrganizer.Dashboard.ViewModels;
 public sealed class MainWindowViewModel : ViewModelBase
 {
     private readonly DashboardConfigService _configService;
+    private readonly IShortcutIconResolver? _shortcutIconResolver;
     private GroupListItemViewModel? _selectedGroup;
     private GroupItemViewModel? _selectedItem;
     private GroupDetailsViewModel _groupDetails = GroupDetailsViewModel.Empty;
     private AppConfig? _config;
     private bool _isLoaded;
 
-    public MainWindowViewModel(DashboardConfigService configService)
+    public MainWindowViewModel(DashboardConfigService configService, IShortcutIconResolver? shortcutIconResolver = null)
     {
         _configService = configService;
+        _shortcutIconResolver = shortcutIconResolver;
     }
 
     public string ConfigPath => _configService.ConfigPath;
@@ -30,20 +32,7 @@ public sealed class MainWindowViewModel : ViewModelBase
     public GroupListItemViewModel? SelectedGroup
     {
         get => _selectedGroup;
-        set
-        {
-            if (EqualityComparer<GroupListItemViewModel?>.Default.Equals(_selectedGroup, value))
-            {
-                return;
-            }
-
-            CommitSelectedGroupDetails();
-            _selectedGroup = value;
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(HasSelectedGroup));
-            GroupDetails = value is null ? GroupDetailsViewModel.Empty : BuildGroupDetails(value.Id);
-            SelectedItem = GroupDetails.Items.FirstOrDefault();
-        }
+        set => SelectGroup(value, commitCurrentSelection: true, preferredSelectedItemId: null);
     }
 
     public bool HasSelectedGroup => SelectedGroup is not null;
@@ -76,7 +65,21 @@ public sealed class MainWindowViewModel : ViewModelBase
 
     public async Task LoadAsync(CancellationToken cancellationToken)
     {
+        var selectedGroupId = _selectedGroup?.Id;
+        var selectedItemId = _selectedItem?.Id;
+        var pendingGroupDetails = CapturePendingSelectedGroupDetails();
+
         _config = await _configService.LoadAsync(cancellationToken);
+        if (pendingGroupDetails is not null)
+        {
+            _config = ApplyPendingGroupDetails(_config, pendingGroupDetails);
+        }
+
+        _selectedGroup = null;
+        GroupDetails = GroupDetailsViewModel.Empty;
+        SelectedItem = null;
+        OnPropertyChanged(nameof(SelectedGroup));
+        OnPropertyChanged(nameof(HasSelectedGroup));
 
         Groups.Clear();
         foreach (var group in _config.Groups)
@@ -85,7 +88,11 @@ public sealed class MainWindowViewModel : ViewModelBase
         }
 
         IsLoaded = true;
-        SelectedGroup = Groups.FirstOrDefault();
+        SelectGroup(
+            Groups.FirstOrDefault(group => string.Equals(group.Id, selectedGroupId, StringComparison.Ordinal))
+                ?? Groups.FirstOrDefault(),
+            commitCurrentSelection: false,
+            preferredSelectedItemId: selectedItemId);
     }
 
     public void CreateGroup()
@@ -190,7 +197,8 @@ public sealed class MainWindowViewModel : ViewModelBase
             draft.ShortcutPath,
             draft.Arguments,
             draft.WorkingDirectory,
-            false);
+            false,
+            draft.Icon);
 
         GroupDetails.Items.Add(item);
         RefreshItemAnchors();
@@ -231,6 +239,26 @@ public sealed class MainWindowViewModel : ViewModelBase
         MoveSelectedItem(1);
     }
 
+    public void MoveItemToIndex(GroupItemViewModel item, int targetIndex)
+    {
+        EnsureConfigLoaded();
+
+        var currentIndex = GroupDetails.Items.IndexOf(item);
+        if (currentIndex < 0 || targetIndex < 0 || targetIndex >= GroupDetails.Items.Count)
+        {
+            return;
+        }
+
+        if (currentIndex == targetIndex)
+        {
+            return;
+        }
+
+        GroupDetails.Items.Move(currentIndex, targetIndex);
+        RefreshItemAnchors();
+        CommitSelectedGroupDetails();
+    }
+
     private GroupDetailsViewModel BuildGroupDetails(string groupId)
     {
         var group = _config?.Groups.FirstOrDefault(candidate => candidate.Id == groupId);
@@ -245,10 +273,41 @@ public sealed class MainWindowViewModel : ViewModelBase
             .ToArray();
 
         var itemViewModels = orderedItems
-            .Select((item, index) => new GroupItemViewModel(item.Id, item.Name, item.TargetPath, item.ShortcutPath, item.Arguments, item.WorkingDirectory, index == 0))
+            .Select((item, index) => new GroupItemViewModel(
+                item.Id,
+                item.Name,
+                item.TargetPath,
+                item.ShortcutPath,
+                item.Arguments,
+                item.WorkingDirectory,
+                index == 0,
+                _shortcutIconResolver?.ResolveIcon(item.ShortcutPath, item.TargetPath)))
             .ToArray();
 
         return new GroupDetailsViewModel(group.Id, group.Name, group.ExpandDirection, group.CollapseMode, itemViewModels);
+    }
+
+    private void SelectGroup(GroupListItemViewModel? value, bool commitCurrentSelection, string? preferredSelectedItemId)
+    {
+        if (EqualityComparer<GroupListItemViewModel?>.Default.Equals(_selectedGroup, value))
+        {
+            return;
+        }
+
+        if (commitCurrentSelection)
+        {
+            CommitSelectedGroupDetails();
+        }
+
+        _selectedGroup = value;
+        OnPropertyChanged(nameof(SelectedGroup));
+        OnPropertyChanged(nameof(HasSelectedGroup));
+        GroupDetails = value is null ? GroupDetailsViewModel.Empty : BuildGroupDetails(value.Id);
+
+        SelectedItem = string.IsNullOrWhiteSpace(preferredSelectedItemId)
+            ? GroupDetails.Items.FirstOrDefault()
+            : GroupDetails.Items.FirstOrDefault(item => string.Equals(item.Id, preferredSelectedItemId, StringComparison.Ordinal))
+                ?? GroupDetails.Items.FirstOrDefault();
     }
 
     private void CommitSelectedGroupDetails()
@@ -287,9 +346,99 @@ public sealed class MainWindowViewModel : ViewModelBase
         _selectedGroup.Name = GroupDetails.Name;
     }
 
+    private PendingGroupDetails? CapturePendingSelectedGroupDetails()
+    {
+        if (_config is null || _selectedGroup is null || string.IsNullOrWhiteSpace(GroupDetails.Id))
+        {
+            return null;
+        }
+
+        var persistedGroup = _config.Groups.FirstOrDefault(group => string.Equals(group.Id, _selectedGroup.Id, StringComparison.Ordinal));
+        if (persistedGroup is null || !HasPendingSelectedGroupEdits(persistedGroup))
+        {
+            return null;
+        }
+
+        return new PendingGroupDetails(
+            GroupDetails.Id,
+            GroupDetails.Name,
+            GroupDetails.ExpandDirection,
+            GroupDetails.CollapseMode,
+            GroupDetails.Items.Select(item => new PendingGroupItem(item.Id, item.Name, item.TargetPath, item.ShortcutPath, item.Arguments, item.WorkingDirectory)).ToArray());
+    }
+
+    private bool HasPendingSelectedGroupEdits(GroupConfig persistedGroup)
+    {
+        var persistedItems = persistedGroup.Items
+            .OrderBy(item => item.Order)
+            .ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        if (!string.Equals(GroupDetails.Name, persistedGroup.Name, StringComparison.Ordinal)
+            || GroupDetails.ExpandDirection != persistedGroup.ExpandDirection
+            || GroupDetails.CollapseMode != persistedGroup.CollapseMode
+            || GroupDetails.Items.Count != persistedItems.Length)
+        {
+            return true;
+        }
+
+        for (var index = 0; index < GroupDetails.Items.Count; index++)
+        {
+            var currentItem = GroupDetails.Items[index];
+            var persistedItem = persistedItems[index];
+            if (!string.Equals(currentItem.Id, persistedItem.Id, StringComparison.Ordinal)
+                || !string.Equals(currentItem.Name, persistedItem.Name, StringComparison.Ordinal)
+                || !string.Equals(currentItem.TargetPath, persistedItem.TargetPath, StringComparison.Ordinal)
+                || !string.Equals(currentItem.ShortcutPath, persistedItem.ShortcutPath, StringComparison.Ordinal)
+                || !string.Equals(currentItem.Arguments, persistedItem.Arguments, StringComparison.Ordinal)
+                || !string.Equals(currentItem.WorkingDirectory, persistedItem.WorkingDirectory, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static AppConfig ApplyPendingGroupDetails(AppConfig config, PendingGroupDetails pendingGroupDetails)
+    {
+        return config with
+        {
+            Groups = config.Groups
+                .Select(group => !string.Equals(group.Id, pendingGroupDetails.Id, StringComparison.Ordinal)
+                    ? group
+                    : group with
+                    {
+                        Name = pendingGroupDetails.Name,
+                        ExpandDirection = pendingGroupDetails.ExpandDirection,
+                        CollapseMode = pendingGroupDetails.CollapseMode,
+                        DesktopBinding = BuildDesktopBinding(group.DesktopBinding, pendingGroupDetails.Items),
+                        Items = pendingGroupDetails.Items
+                            .Select((item, index) => new ItemConfig(
+                                item.Id,
+                                item.Name,
+                                ItemType.Shortcut,
+                                item.ShortcutPath,
+                                item.TargetPath,
+                                item.Arguments,
+                                item.WorkingDirectory,
+                                IconSource.Shortcut,
+                                true,
+                                index))
+                            .ToArray(),
+                    })
+                .ToArray(),
+        };
+    }
+
     private DesktopBinding BuildDesktopBinding(DesktopBinding currentBinding)
     {
-        var anchorItem = GroupDetails.Items.FirstOrDefault();
+        return BuildDesktopBinding(currentBinding, GroupDetails.Items.Select(item => new PendingGroupItem(item.Id, item.Name, item.TargetPath, item.ShortcutPath, item.Arguments, item.WorkingDirectory)));
+    }
+
+    private static DesktopBinding BuildDesktopBinding(DesktopBinding currentBinding, IEnumerable<PendingGroupItem> items)
+    {
+        var anchorItem = items.FirstOrDefault();
         if (anchorItem is null)
         {
             return currentBinding with
@@ -351,4 +500,19 @@ public sealed class MainWindowViewModel : ViewModelBase
             throw new InvalidOperationException("Configuration has not been loaded yet.");
         }
     }
+
+    private sealed record PendingGroupDetails(
+        string Id,
+        string Name,
+        ExpandDirection ExpandDirection,
+        CollapseMode CollapseMode,
+        IReadOnlyList<PendingGroupItem> Items);
+
+    private sealed record PendingGroupItem(
+        string Id,
+        string Name,
+        string TargetPath,
+        string? ShortcutPath,
+        string Arguments,
+        string? WorkingDirectory);
 }

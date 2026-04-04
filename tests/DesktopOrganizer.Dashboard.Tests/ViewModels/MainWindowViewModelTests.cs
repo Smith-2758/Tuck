@@ -1,6 +1,7 @@
 using DesktopOrganizer.Shared.Configuration;
 using DesktopOrganizer.Dashboard.Services;
 using DesktopOrganizer.Dashboard.ViewModels;
+using System.Windows.Media;
 
 namespace DesktopOrganizer.Dashboard.Tests.ViewModels;
 
@@ -186,6 +187,56 @@ public sealed class MainWindowViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task LoadAsync_preserves_selected_group_when_reloading_after_external_config_change()
+    {
+        var configStore = new ConfigStore(_configPath);
+        await configStore.SaveAsync(CreateConfigWithTwoGroups(), CancellationToken.None);
+
+        var viewModel = new MainWindowViewModel(new DashboardConfigService(_configPath));
+        await viewModel.LoadAsync(CancellationToken.None);
+        viewModel.SelectedGroup = viewModel.Groups[1];
+
+        await configStore.SaveAsync(CreateRenamedConfigWithTwoGroups(), CancellationToken.None);
+        await viewModel.LoadAsync(CancellationToken.None);
+
+        Assert.Equal("Creative Reloaded", viewModel.SelectedGroup?.Name);
+        Assert.Equal("Creative Reloaded", viewModel.GroupDetails.Name);
+    }
+
+    [Fact]
+    public async Task LoadAsync_preserves_unsaved_selected_group_edits_when_external_group_is_added()
+    {
+        var configStore = new ConfigStore(_configPath);
+        await configStore.SaveAsync(CreateConfigWithTwoGroups(), CancellationToken.None);
+
+        var viewModel = new MainWindowViewModel(new DashboardConfigService(_configPath));
+        await viewModel.LoadAsync(CancellationToken.None);
+        viewModel.GroupDetails.Name = "Office Draft";
+
+        await configStore.SaveAsync(CreateConfigWithThreeGroups(), CancellationToken.None);
+        await viewModel.LoadAsync(CancellationToken.None);
+
+        Assert.Equal("Office Draft", viewModel.GroupDetails.Name);
+        Assert.Equal(3, viewModel.Groups.Count);
+        Assert.Contains(viewModel.Groups, group => group.Name == "Browser");
+    }
+
+    [Fact]
+    public async Task LoadAsync_populates_icons_for_items_loaded_from_config()
+    {
+        var configStore = new ConfigStore(_configPath);
+        await configStore.SaveAsync(CreateConfig(), CancellationToken.None);
+
+        var viewModel = new MainWindowViewModel(
+            new DashboardConfigService(_configPath),
+            new FakeShortcutIconResolver(new DrawingImage()));
+
+        await viewModel.LoadAsync(CancellationToken.None);
+
+        Assert.All(viewModel.GroupDetails.Items, item => Assert.NotNull(item.Icon));
+    }
+
+    [Fact]
     public async Task AddItem_appends_shortcut_and_keeps_first_item_as_anchor()
     {
         var configStore = new ConfigStore(_configPath);
@@ -199,7 +250,8 @@ public sealed class MainWindowViewModelTests : IDisposable
             @"C:\Users\Test\Desktop\PowerPoint.lnk",
             @"C:\Program Files\PowerPoint\powerpnt.exe",
             string.Empty,
-            @"C:\Program Files\PowerPoint"));
+            @"C:\Program Files\PowerPoint",
+            null));
 
         Assert.Equal(3, viewModel.GroupDetails.Items.Count);
         Assert.Equal("Excel", viewModel.GroupDetails.Items[0].Name);
@@ -219,6 +271,24 @@ public sealed class MainWindowViewModelTests : IDisposable
 
         viewModel.SelectedItem = viewModel.GroupDetails.Items[1];
         viewModel.MoveSelectedItemUp();
+
+        Assert.Equal("Word", viewModel.GroupDetails.Items[0].Name);
+        Assert.True(viewModel.GroupDetails.Items[0].IsAnchor);
+        Assert.Equal("Excel", viewModel.GroupDetails.Items[1].Name);
+        Assert.False(viewModel.GroupDetails.Items[1].IsAnchor);
+    }
+
+    [Fact]
+    public async Task MoveItemToIndex_moves_dragged_item_to_first_position_and_marks_it_as_anchor()
+    {
+        var configStore = new ConfigStore(_configPath);
+        await configStore.SaveAsync(CreateConfig(), CancellationToken.None);
+
+        var viewModel = new MainWindowViewModel(new DashboardConfigService(_configPath));
+        await viewModel.LoadAsync(CancellationToken.None);
+
+        var draggedItem = viewModel.GroupDetails.Items[1];
+        viewModel.MoveItemToIndex(draggedItem, 0);
 
         Assert.Equal("Word", viewModel.GroupDetails.Items[0].Name);
         Assert.True(viewModel.GroupDetails.Items[0].IsAnchor);
@@ -257,7 +327,8 @@ public sealed class MainWindowViewModelTests : IDisposable
             @"C:\Users\Test\Desktop\PowerPoint.lnk",
             @"C:\Program Files\PowerPoint\powerpnt.exe",
             string.Empty,
-            @"C:\Program Files\PowerPoint"));
+            @"C:\Program Files\PowerPoint",
+            null));
         viewModel.SelectedItem = viewModel.GroupDetails.Items[2];
         viewModel.MoveSelectedItemUp();
         viewModel.MoveSelectedItemUp();
@@ -328,5 +399,56 @@ public sealed class MainWindowViewModelTests : IDisposable
                     new RuntimeState(GroupHealthStatus.Warning, null, null, null, null, null, false, null))
             ]
         };
+    }
+
+    private static AppConfig CreateRenamedConfigWithTwoGroups()
+    {
+        return CreateConfigWithTwoGroups() with
+        {
+            Groups =
+            [
+                CreateConfigWithTwoGroups().Groups[0],
+                CreateConfigWithTwoGroups().Groups[1] with { Name = "Creative Reloaded" }
+            ]
+        };
+    }
+
+    private static AppConfig CreateConfigWithThreeGroups()
+    {
+        return CreateConfigWithTwoGroups() with
+        {
+            Groups =
+            [
+                CreateConfigWithTwoGroups().Groups[0],
+                CreateConfigWithTwoGroups().Groups[1],
+                new GroupConfig(
+                    "grp-browser",
+                    "Browser",
+                    true,
+                    ExpandDirection.Right,
+                    CollapseMode.AutoOnLeaveOrBlankClick,
+                    new AnchorPolicy(AnchorSource.FirstItem, true, true),
+                    new DesktopBinding(@"C:\Users\Test\Desktop", @"C:\Users\Test\Desktop\Chrome.lnk", "Chrome.lnk", @"C:\Program Files\Google\Chrome\chrome.exe"),
+                    [
+                        new ItemConfig("item-chrome", "Chrome", ItemType.Shortcut, @"C:\Users\Test\Desktop\Chrome.lnk", @"C:\Program Files\Google\Chrome\chrome.exe", string.Empty, @"C:\Program Files\Google\Chrome", IconSource.Shortcut, true, 0)
+                    ],
+                    new RuntimeState(GroupHealthStatus.Healthy, null, null, null, null, null, false, null))
+            ]
+        };
+    }
+
+    private sealed class FakeShortcutIconResolver : IShortcutIconResolver
+    {
+        private readonly ImageSource _icon;
+
+        public FakeShortcutIconResolver(ImageSource icon)
+        {
+            _icon = icon;
+        }
+
+        public ImageSource? ResolveIcon(string? shortcutPath, string targetPath)
+        {
+            return _icon;
+        }
     }
 }

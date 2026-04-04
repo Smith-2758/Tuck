@@ -7,4 +7,5 @@ public enum CoreRuntimeMode
     DesktopProbe,
     OverlayProbe,
     M0Demo,
+    CreateGroupFromShortcut,
 }

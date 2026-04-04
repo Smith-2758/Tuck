@@ -1,3 +1,5 @@
+using System.Windows.Media;
+
 namespace DesktopOrganizer.Dashboard.ViewModels;
 
 public sealed class GroupItemViewModel : ViewModelBase
@@ -8,8 +10,9 @@ public sealed class GroupItemViewModel : ViewModelBase
     private string _arguments;
     private string? _workingDirectory;
     private bool _isAnchor;
+    private ImageSource? _icon;
 
-    public GroupItemViewModel(string id, string name, string targetPath, string? shortcutPath, string arguments, string? workingDirectory, bool isAnchor)
+    public GroupItemViewModel(string id, string name, string targetPath, string? shortcutPath, string arguments, string? workingDirectory, bool isAnchor, ImageSource? icon = null)
     {
         Id = id;
         _name = name;
@@ -18,6 +21,7 @@ public sealed class GroupItemViewModel : ViewModelBase
         _arguments = arguments;
         _workingDirectory = workingDirectory;
         _isAnchor = isAnchor;
+        _icon = icon;
     }
 
     public string Id { get; }
@@ -56,5 +60,11 @@ public sealed class GroupItemViewModel : ViewModelBase
     {
         get => _isAnchor;
         set => SetProperty(ref _isAnchor, value);
+    }
+
+    public ImageSource? Icon
+    {
+        get => _icon;
+        set => SetProperty(ref _icon, value);
     }
 }

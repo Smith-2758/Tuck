@@ -5,4 +5,5 @@ public sealed record ShortcutItemDraft(
     string ShortcutPath,
     string TargetPath,
     string Arguments,
-    string? WorkingDirectory);
+    string? WorkingDirectory,
+    System.Windows.Media.ImageSource? Icon);

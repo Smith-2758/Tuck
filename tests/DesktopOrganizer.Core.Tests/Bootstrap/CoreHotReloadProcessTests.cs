@@ -81,6 +81,7 @@ public sealed class CoreHotReloadProcessTests : IDisposable
             RedirectStandardError = true,
         };
         startInfo.Environment["DESKTOP_ORGANIZER_CONFIG_PATH"] = configPath;
+        startInfo.Environment["DESKTOP_ORGANIZER_SKIP_SHELL_INTEGRATION"] = "1";
 
         var process = new Process { StartInfo = startInfo };
         Assert.True(process.Start());

@@ -2,6 +2,7 @@ using DesktopOrganizer.Core.Desktop;
 using DesktopOrganizer.Core.Groups;
 using DesktopOrganizer.Core.Input;
 using DesktopOrganizer.Core.Overlay;
+using DesktopOrganizer.Core.ShellIntegration;
 using DesktopOrganizer.Core.Shortcuts;
 using DesktopOrganizer.Core.Tray;
 using DesktopOrganizer.Core.Watchers;
@@ -19,6 +20,7 @@ public sealed class CoreHost : IDisposable
     private readonly ConfiguredRuntimeLoader _configuredRuntimeLoader;
     private readonly CoreLifecycleController _lifecycleController = new();
     private readonly ShortcutRepairService _shortcutRepairService = new();
+    private readonly ShortcutGroupCreationService _shortcutGroupCreationService = new();
     private readonly DesktopContextResolver _desktopContextResolver = new();
     private readonly GroupStateEngine _groupStateEngine = new();
     private readonly ConcurrentQueue<WheelEvent> _pendingWheelEvents = new();
@@ -50,6 +52,7 @@ public sealed class CoreHost : IDisposable
             CoreRuntimeMode.DesktopProbe => RunDesktopProbe(),
             CoreRuntimeMode.OverlayProbe => RunOverlayProbe(),
             CoreRuntimeMode.M0Demo => RunM0Demo(),
+            CoreRuntimeMode.CreateGroupFromShortcut => RunCreateGroupFromShortcut(),
             _ => RunPlaceholder("unknown"),
         };
     }
@@ -192,6 +195,31 @@ public sealed class CoreHost : IDisposable
         return RunConfiguredLoop("m0-demo active; move cursor over a desktop icon and send mouse wheel. Press Ctrl+C to stop.", enableDesktopWatcher: false);
     }
 
+    private int RunCreateGroupFromShortcut()
+    {
+        if (string.IsNullOrWhiteSpace(_options.ConfigPath) || string.IsNullOrWhiteSpace(_options.ShortcutPath))
+        {
+            _writer.WriteLine("shortcut-group missing config-path or shortcut-path.");
+            return 1;
+        }
+
+        try
+        {
+            var result = _shortcutGroupCreationService
+                .CreateGroupAsync(_options.ConfigPath, _options.ShortcutPath, CancellationToken.None)
+                .GetAwaiter()
+                .GetResult();
+
+            _writer.WriteLine(result.Message);
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            _writer.WriteLine($"shortcut-group failed message={ex.Message}");
+            return 1;
+        }
+    }
+
     private int RunConfiguredLoop(string activeMessage, bool enableDesktopWatcher)
     {
         using var context = new ApplicationContext();
@@ -209,6 +237,7 @@ public sealed class CoreHost : IDisposable
             StartDesktopShortcutWatcher();
         }
 
+        EnsureDesktopShortcutContextMenuRegistered();
         StartConfigFileWatcher();
 
         _writer.WriteLine(activeMessage);
@@ -370,6 +399,30 @@ public sealed class CoreHost : IDisposable
         _desktopShortcutWatcher.ShortcutChanged += HandleDesktopShortcutChanged;
         _desktopShortcutWatcher.Start();
         _writer.WriteLine($"core watcher active path={desktopFolder}");
+    }
+
+    private void EnsureDesktopShortcutContextMenuRegistered()
+    {
+        if (string.Equals(Environment.GetEnvironmentVariable("DESKTOP_ORGANIZER_SKIP_SHELL_INTEGRATION"), "1", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_activeConfigPath))
+        {
+            return;
+        }
+
+        try
+        {
+            var registrar = new DesktopShortcutContextMenuRegistrar();
+            registrar.EnsureRegistered(ResolveExecutablePath(), _activeConfigPath);
+            _writer.WriteLine("core shell-context-menu active");
+        }
+        catch (Exception ex)
+        {
+            _writer.WriteLine($"core shell-context-menu failed message={ex.Message}");
+        }
     }
 
     private void StartConfigFileWatcher()
@@ -561,6 +614,17 @@ public sealed class CoreHost : IDisposable
             "center" => OverlayDirection.Center,
             _ => OverlayDirection.Right,
         };
+    }
+
+    private static string ResolveExecutablePath()
+    {
+        var appHostPath = Path.Combine(AppContext.BaseDirectory, "DesktopOrganizer.Core.exe");
+        if (File.Exists(appHostPath))
+        {
+            return appHostPath;
+        }
+
+        return Environment.ProcessPath ?? appHostPath;
     }
 
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]

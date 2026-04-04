@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:converters="clr-namespace:DesktopOrganizer.Dashboard.Converters"
         mc:Ignorable="d"
         Title="Desktop Organizer 控制面板"
         Width="1180"
@@ -11,6 +12,7 @@
         MinHeight="640"
         Background="#F4F1EA">
     <Window.Resources>
+        <converters:NullToVisibilityConverter x:Key="NullToVisibilityConverter" />
         <SolidColorBrush x:Key="PanelBrush" Color="#FFFDF9" />
         <SolidColorBrush x:Key="AccentBrush" Color="#2F6B5F" />
         <SolidColorBrush x:Key="AccentSoftBrush" Color="#DDEAE4" />
@@ -279,10 +281,16 @@
                                    Foreground="{StaticResource MutedBrush}"
                                    Text="排序决定优先级：第 1 项就是当前由 Core 使用的锚点。" />
 
-                        <ListBox ItemsSource="{Binding GroupDetails.Items}"
-                                 SelectedItem="{Binding SelectedItem}"
-                                 BorderThickness="0"
-                                 Background="Transparent">
+<ListBox x:Name="ItemsListBox"
+                                     ItemsSource="{Binding GroupDetails.Items}"
+                                     SelectedItem="{Binding SelectedItem}"
+                                     BorderThickness="0"
+                                     Background="Transparent"
+                                     AllowDrop="True"
+                                     PreviewMouseLeftButtonDown="ItemsListBox_PreviewMouseLeftButtonDown"
+                                     PreviewMouseMove="ItemsListBox_PreviewMouseMove"
+                                     Drop="ItemsListBox_Drop"
+                                     DragOver="ItemsListBox_DragOver">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
                                     <Border Margin="0,0,0,10"
@@ -310,6 +318,29 @@
                                                            FontSize="11"
                                                            FontWeight="SemiBold"
                                                            Text="[当前锚点]" />
+                                            </Border>
+
+                                            <Border DockPanel.Dock="Left"
+                                                    Margin="0,0,12,0"
+                                                    VerticalAlignment="Center"
+                                                    Width="32"
+                                                    Height="32"
+                                                    CornerRadius="6"
+                                                    Background="#EEE7DA">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Icon, Converter={StaticResource NullToVisibilityConverter}}" Value="Visible">
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <Image Source="{Binding Icon}"
+                                                       Width="24"
+                                                       Height="24"
+                                                       Stretch="Uniform" />
                                             </Border>
 
                                             <StackPanel>
