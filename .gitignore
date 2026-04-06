@@ -1,4 +1,7 @@
 .worktrees/
+.claude/
+.sisyphus/
+nul
 .vs/
 bin/
 obj/
